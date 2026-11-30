@@ -1,0 +1,28 @@
+[
+  "@generated",
+  {
+    "key": {
+      "defn": {
+        "key": {
+          "symbol": {
+            "key": "s:26SwiftDevXCIBTicTacToeTests0abcde9BoardViewF0V19startsWithZeroFrameyyF"
+          },
+          "location": {
+            "key": {
+              "file": {
+                "key": "fbobjc/Extra/GleanTests/Swift/SwiftDevXCIBTicTacToe/__tests__/SwiftDevXCIBTicTacToeBoardViewTests.swift"
+              },
+              "range": {
+                "lineBegin": 10,
+                "columnBegin": 8,
+                "lineEnd": 10,
+                "columnEnd": 26
+              }
+            }
+          }
+        }
+      },
+      "role": 4
+    }
+  }
+]

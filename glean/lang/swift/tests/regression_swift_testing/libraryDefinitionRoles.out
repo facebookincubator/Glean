@@ -1,0 +1,53 @@
+[
+  "@generated",
+  {
+    "key": {
+      "defn": {
+        "key": {
+          "symbol": {
+            "key": "s:21SwiftDevXCIBTicTacToe0abcdE4CellC5labelSo7UILabelCvg"
+          },
+          "location": {
+            "key": {
+              "file": {
+                "key": "fbobjc/Extra/GleanTests/Swift/SwiftDevXCIBTicTacToe/SwiftDevXCIBTicTacToeCell.swift"
+              },
+              "range": {
+                "lineBegin": 7,
+                "columnBegin": 7,
+                "lineEnd": 7,
+                "columnEnd": 11
+              }
+            }
+          }
+        }
+      },
+      "role": 3
+    }
+  },
+  {
+    "key": {
+      "defn": {
+        "key": {
+          "symbol": {
+            "key": "s:21SwiftDevXCIBTicTacToe0abcdE4CellC5labelSo7UILabelCvs"
+          },
+          "location": {
+            "key": {
+              "file": {
+                "key": "fbobjc/Extra/GleanTests/Swift/SwiftDevXCIBTicTacToe/SwiftDevXCIBTicTacToeCell.swift"
+              },
+              "range": {
+                "lineBegin": 7,
+                "columnBegin": 7,
+                "lineEnd": 7,
+                "columnEnd": 11
+              }
+            }
+          }
+        }
+      },
+      "role": 3
+    }
+  }
+]

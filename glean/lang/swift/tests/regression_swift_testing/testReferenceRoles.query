@@ -1,0 +1,2 @@
+query: scip.ReferenceRole { role = Test }
+transform: [gensort, []]
