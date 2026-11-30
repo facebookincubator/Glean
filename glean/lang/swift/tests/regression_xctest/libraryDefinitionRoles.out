@@ -1,0 +1,99 @@
+[
+  "@generated",
+  {
+    "key": {
+      "defn": {
+        "key": {
+          "symbol": {
+            "key": "c:@M@CIBCanvas@objc(cs)CIBCanvasView(im)delegate"
+          },
+          "location": {
+            "key": {
+              "file": {
+                "key": "fbobjc/Extra/GleanTests/Swift/CIBCanvas/CIBCanvasView.swift"
+              },
+              "range": {
+                "lineBegin": 20,
+                "columnBegin": 20,
+                "lineEnd": 20,
+                "columnEnd": 27
+              }
+            }
+          }
+        }
+      },
+      "role": 3
+    }
+  },
+  {
+    "key": {
+      "defn": {
+        "key": {
+          "symbol": {
+            "key": "c:@M@CIBCanvas@objc(cs)CIBCanvasView(im)setDelegate:"
+          },
+          "location": {
+            "key": {
+              "file": {
+                "key": "fbobjc/Extra/GleanTests/Swift/CIBCanvas/CIBCanvasView.swift"
+              },
+              "range": {
+                "lineBegin": 20,
+                "columnBegin": 20,
+                "lineEnd": 20,
+                "columnEnd": 27
+              }
+            }
+          }
+        }
+      },
+      "role": 3
+    }
+  },
+  {
+    "key": {
+      "defn": {
+        "key": {
+          "symbol": { "key": "s:9CIBCanvas0A4ViewC5viewsSDySSAA0a4BallB0CGvg" },
+          "location": {
+            "key": {
+              "file": {
+                "key": "fbobjc/Extra/GleanTests/Swift/CIBCanvas/CIBCanvasView.swift"
+              },
+              "range": {
+                "lineBegin": 18,
+                "columnBegin": 7,
+                "lineEnd": 18,
+                "columnEnd": 11
+              }
+            }
+          }
+        }
+      },
+      "role": 3
+    }
+  },
+  {
+    "key": {
+      "defn": {
+        "key": {
+          "symbol": { "key": "s:9CIBCanvas0A4ViewC5viewsSDySSAA0a4BallB0CGvs" },
+          "location": {
+            "key": {
+              "file": {
+                "key": "fbobjc/Extra/GleanTests/Swift/CIBCanvas/CIBCanvasView.swift"
+              },
+              "range": {
+                "lineBegin": 18,
+                "columnBegin": 7,
+                "lineEnd": 18,
+                "columnEnd": 11
+              }
+            }
+          }
+        }
+      },
+      "role": 3
+    }
+  }
+]

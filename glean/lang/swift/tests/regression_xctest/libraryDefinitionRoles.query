@@ -1,0 +1,2 @@
+query: scip.DefinitionRole { defn = { location = { file = "fbobjc/Extra/GleanTests/Swift/CIBCanvas/CIBCanvasView.swift" } } }
+transform: [gensort, []]

@@ -1,0 +1,51 @@
+[
+  "@generated",
+  {
+    "key": {
+      "defn": {
+        "key": {
+          "symbol": { "key": "c:@M@CIBCanvasTests@objc(cs)CIBCanvasViewTests" },
+          "location": {
+            "key": {
+              "file": {
+                "key": "fbobjc/Extra/GleanTests/Swift/CIBCanvas/__tests__/CIBCanvasViewTests.swift"
+              },
+              "range": {
+                "lineBegin": 6,
+                "columnBegin": 13,
+                "lineEnd": 6,
+                "columnEnd": 30
+              }
+            }
+          }
+        }
+      },
+      "role": 4
+    }
+  },
+  {
+    "key": {
+      "defn": {
+        "key": {
+          "symbol": {
+            "key": "c:@M@CIBCanvasTests@objc(cs)CIBCanvasViewTests(im)testRemoveAllRemovesBallViews"
+          },
+          "location": {
+            "key": {
+              "file": {
+                "key": "fbobjc/Extra/GleanTests/Swift/CIBCanvas/__tests__/CIBCanvasViewTests.swift"
+              },
+              "range": {
+                "lineBegin": 7,
+                "columnBegin": 8,
+                "lineEnd": 7,
+                "columnEnd": 36
+              }
+            }
+          }
+        }
+      },
+      "role": 4
+    }
+  }
+]

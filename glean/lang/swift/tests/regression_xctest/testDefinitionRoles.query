@@ -1,0 +1,2 @@
+query: scip.DefinitionRole { role = Test }
+transform: [gensort, []]
