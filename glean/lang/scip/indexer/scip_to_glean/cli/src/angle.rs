@@ -91,8 +91,9 @@ pub struct Env {
     write_role_facts: WriteRoleFacts,
 }
 
-/// `scip.DefinitionRole` and `scip.ReferenceRole` facts are optional because
-/// Glean rejects a whole write if the database's schema lacks them.
+/// Whether to write a `scip.DefinitionRole` or `scip.ReferenceRole` fact for
+/// each role bit of an occurrence. `Yes` unless the role-fact kill switch is
+/// off (see `write_role_facts` in main.rs).
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum WriteRoleFacts {
     No,
@@ -895,6 +896,12 @@ impl Env {
         ))
     }
 
+    /// Writes one occurrence: a `scip.Definition` fact if its roles include
+    /// `Definition`, else a `scip.Reference` fact. Unless role facts are
+    /// turned off, also writes one `scip.DefinitionRole` or
+    /// `scip.ReferenceRole` fact per other role it has. For example, a
+    /// reference with `ReadAccess` and `Test` gives one `scip.Reference` and
+    /// two `scip.ReferenceRole` facts.
     fn emit_occurrence_facts(
         &mut self,
         symbol_id: ScipId,
@@ -1246,7 +1253,7 @@ mod tests {
 
     #[test]
     fn test_file_language_of_perl() {
-        let env = Env::new(false, WriteRoleFacts::No);
+        let env = Env::new(false, WriteRoleFacts::Yes);
         assert!(
             matches!(
                 env.file_language_of("lib/Foo/Bar.pm"),
@@ -1269,7 +1276,7 @@ mod tests {
 
     #[test]
     fn test_file_language_of_perl_adjacent_extensions_unmapped() {
-        let env = Env::new(false, WriteRoleFacts::No);
+        let env = Env::new(false, WriteRoleFacts::Yes);
         assert!(
             env.file_language_of("t/basic.t").is_none(),
             "`.t` is not Perl-specific"
@@ -1286,7 +1293,7 @@ mod tests {
 
     #[test]
     fn test_file_language_of_unaffected_by_perl_arm() {
-        let env = Env::new(false, WriteRoleFacts::No);
+        let env = Env::new(false, WriteRoleFacts::Yes);
         assert!(matches!(
             env.file_language_of("main.rs"),
             Some(LanguageId::Rust)
