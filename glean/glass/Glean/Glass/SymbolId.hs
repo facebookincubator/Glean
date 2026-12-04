@@ -18,6 +18,9 @@ module Glean.Glass.SymbolId
     -- * elimination
   , symbolTokens
 
+  -- * SCIP entities
+  , scipEntity
+
   -- * the language an entity is contained within
   , entityLanguage
   , entityDefinitionType
@@ -95,7 +98,8 @@ import qualified Glean.Glass.SymbolId.Pp as Pp
 
 import qualified Glean.Schema.Code.Types as Code
 import qualified Glean.Schema.CodeLsif.Types as Lsif
-import qualified Glean.Schema.CodeScip.Types as Scip
+import qualified Glean.Schema.CodeScip.Types as CodeScip
+import qualified Glean.Schema.Scip.Types as Scip
 
 import Glean.Schema.CodeErlang.Types as Erlang
     ( Entity(Entity_decl, Entity_macro_usage, Entity_var_) )
@@ -265,24 +269,8 @@ entityLanguage e = case e of
   Code.Entity_lsif Lsif.Entity_rust{} -> Language_Rust
   Code.Entity_lsif _ -> Language__UNKNOWN 0
   -- scip languages
-  Code.Entity_scip Scip.Entity_rust{} -> Language_Rust
-  Code.Entity_scip Scip.Entity_go{} -> Language_Go
-  Code.Entity_scip Scip.Entity_typescript{} -> Language_TypeScript
-  Code.Entity_scip Scip.Entity_java{} -> Language_Java
-  Code.Entity_scip Scip.Entity_kotlin{} -> Language_Kotlin
-  Code.Entity_scip Scip.Entity_swift{} -> Language_Swift
-  Code.Entity_scip Scip.Entity_python{} -> Language_Python
-  Code.Entity_scip Scip.Entity_typescriptReact{} -> Language_TypeScriptReact
-  Code.Entity_scip Scip.Entity_javascript{} -> Language_JavaScript
-  Code.Entity_scip Scip.Entity_javascriptReact{} -> Language_JavaScriptReact
-  Code.Entity_scip Scip.Entity_c{} -> Language_C
-  Code.Entity_scip Scip.Entity_cpp{} -> Language_Cpp
-  Code.Entity_scip Scip.Entity_ruby{} -> Language_Ruby
-  Code.Entity_scip Scip.Entity_csharp{} -> Language_CSharp
-  Code.Entity_scip Scip.Entity_visualBasic{} -> Language_VisualBasic
-  Code.Entity_scip Scip.Entity_dart{} -> Language_Dart
-  Code.Entity_scip Scip.Entity_php{} -> Language_PHP
-  Code.Entity_scip _ -> Language__UNKNOWN 0
+  Code.Entity_scip e ->
+    fromMaybe (Language__UNKNOWN 0) (scipEntityLanguage e)
   Code.Entity_EMPTY -> Language__UNKNOWN 0
 
 -- | Map the user-visible glass.thrift Language enum to the internal Glean
@@ -319,6 +307,73 @@ languageToCodeLang l = case l of
   Language_VisualBasic -> Just Code.Language_VisualBasic
   Language_Yaml -> Just Code.Language_Yaml
   Language__UNKNOWN{} -> Nothing
+
+data ScipParts = ScipParts
+  { scipPartsEntity :: Scip.SomeEntity
+  , scipPartsLanguage :: Language
+  , scipPartsAngle :: Angle CodeScip.Entity
+  }
+
+-- | The single match on CodeScip.Entity; add new SCIP languages here.
+scipEntityImpl
+  :: CodeScip.Entity
+  -> Maybe ScipParts
+scipEntityImpl e = case e of
+  CodeScip.Entity_rust x ->
+    Just (ScipParts x Language_Rust (alt @"rust" (toAngle x)))
+  CodeScip.Entity_go x ->
+    Just (ScipParts x Language_Go (alt @"go" (toAngle x)))
+  CodeScip.Entity_typescript x ->
+    Just
+      (ScipParts x Language_TypeScript
+        (alt @"typescript" (toAngle x)))
+  CodeScip.Entity_java x ->
+    Just (ScipParts x Language_Java (alt @"java" (toAngle x)))
+  CodeScip.Entity_kotlin x ->
+    Just (ScipParts x Language_Kotlin (alt @"kotlin" (toAngle x)))
+  CodeScip.Entity_swift x ->
+    Just (ScipParts x Language_Swift (alt @"swift" (toAngle x)))
+  CodeScip.Entity_python x ->
+    Just (ScipParts x Language_Python (alt @"python" (toAngle x)))
+  CodeScip.Entity_typescriptReact x ->
+    Just
+      (ScipParts x Language_TypeScriptReact
+        (alt @"typescriptReact" (toAngle x)))
+  CodeScip.Entity_javascript x ->
+    Just
+      (ScipParts x Language_JavaScript
+        (alt @"javascript" (toAngle x)))
+  CodeScip.Entity_javascriptReact x ->
+    Just
+      (ScipParts x Language_JavaScriptReact
+        (alt @"javascriptReact" (toAngle x)))
+  CodeScip.Entity_c x ->
+    Just (ScipParts x Language_C (alt @"c" (toAngle x)))
+  CodeScip.Entity_cpp x ->
+    Just (ScipParts x Language_Cpp (alt @"cpp" (toAngle x)))
+  CodeScip.Entity_ruby x ->
+    Just (ScipParts x Language_Ruby (alt @"ruby" (toAngle x)))
+  CodeScip.Entity_csharp x ->
+    Just (ScipParts x Language_CSharp (alt @"csharp" (toAngle x)))
+  CodeScip.Entity_visualBasic x ->
+    Just
+      (ScipParts x Language_VisualBasic
+        (alt @"visualBasic" (toAngle x)))
+  CodeScip.Entity_dart x ->
+    Just (ScipParts x Language_Dart (alt @"dart" (toAngle x)))
+  CodeScip.Entity_php x ->
+    Just (ScipParts x Language_PHP (alt @"php" (toAngle x)))
+  CodeScip.Entity_EMPTY -> Nothing
+
+-- | Nothing means Entity_EMPTY.
+scipEntity :: CodeScip.Entity -> Maybe Scip.SomeEntity
+scipEntity = fmap scipPartsEntity . scipEntityImpl
+
+scipEntityLanguage :: CodeScip.Entity -> Maybe Language
+scipEntityLanguage = fmap scipPartsLanguage . scipEntityImpl
+
+scipEntityToAngle :: CodeScip.Entity -> Maybe (Angle CodeScip.Entity)
+scipEntityToAngle = fmap scipPartsAngle . scipEntityImpl
 
 -- | Search queries for C++ should always imply the PreProcessor too
 languageExpandCpp :: [Code.Language] -> [Code.Language]
@@ -366,25 +421,9 @@ instance Symbol Code.Entity where
       Lsif.Entity_typescript se -> toSymbolWithPath se p
       Lsif.Entity_EMPTY -> throwM $ SymbolError "Unknown LSIF language"
 
-    Code.Entity_scip ent -> case ent of
-      Scip.Entity_rust se -> toSymbolWithPath se p
-      Scip.Entity_go se -> toSymbolWithPath se p
-      Scip.Entity_typescript se -> toSymbolWithPath se p
-      Scip.Entity_java se -> toSymbolWithPath se p
-      Scip.Entity_kotlin se -> toSymbolWithPath se p
-      Scip.Entity_swift se -> toSymbolWithPath se p
-      Scip.Entity_python se -> toSymbolWithPath se p
-      Scip.Entity_typescriptReact se -> toSymbolWithPath se p
-      Scip.Entity_javascript se -> toSymbolWithPath se p
-      Scip.Entity_javascriptReact se -> toSymbolWithPath se p
-      Scip.Entity_c se -> toSymbolWithPath se p
-      Scip.Entity_cpp se -> toSymbolWithPath se p
-      Scip.Entity_ruby se -> toSymbolWithPath se p
-      Scip.Entity_csharp se -> toSymbolWithPath se p
-      Scip.Entity_visualBasic se -> toSymbolWithPath se p
-      Scip.Entity_dart se -> toSymbolWithPath se p
-      Scip.Entity_php se -> toSymbolWithPath se p
-      Scip.Entity_EMPTY -> throwM $ SymbolError "Unknown SCIP language"
+    Code.Entity_scip ent -> case scipEntity ent of
+      Just se -> toSymbolWithPath se p
+      Nothing -> throwM $ SymbolError "Unknown SCIP language"
 
     _ -> throwM $ SymbolError "Language not supported"
 
@@ -441,28 +480,9 @@ entityToAngle e = case e of
       Lsif.Entity_swift x -> Right $ alt @"swift" (toAngle x)
       Lsif.Entity_typescript x -> Right $ alt @"typescript" (toAngle x)
       Lsif.Entity_EMPTY -> Left "toAngle: Unknown LSIF language"
-  -- scip anguages, enumerate all lang constructors
-  Code.Entity_scip se -> alt @"scip" <$> case se of
-      Scip.Entity_rust x -> Right $ alt @"rust" (toAngle x)
-      Scip.Entity_go x -> Right $ alt @"go" (toAngle x)
-      Scip.Entity_typescript x -> Right $ alt @"typescript" (toAngle x)
-      Scip.Entity_java x -> Right $ alt @"java" (toAngle x)
-      Scip.Entity_kotlin x -> Right $ alt @"kotlin" (toAngle x)
-      Scip.Entity_swift x -> Right $ alt @"swift" (toAngle x)
-      Scip.Entity_python x -> Right $ alt @"python" (toAngle x)
-      Scip.Entity_typescriptReact x ->
-        Right $ alt @"typescriptReact" (toAngle x)
-      Scip.Entity_javascript x -> Right $ alt @"javascript" (toAngle x)
-      Scip.Entity_javascriptReact x ->
-        Right $ alt @"javascriptReact" (toAngle x)
-      Scip.Entity_c x -> Right $ alt @"c" (toAngle x)
-      Scip.Entity_cpp x -> Right $ alt @"cpp" (toAngle x)
-      Scip.Entity_ruby x -> Right $ alt @"ruby" (toAngle x)
-      Scip.Entity_csharp x -> Right $ alt @"csharp" (toAngle x)
-      Scip.Entity_visualBasic x -> Right $ alt @"visualBasic" (toAngle x)
-      Scip.Entity_dart x -> Right $ alt @"dart" (toAngle x)
-      Scip.Entity_php x -> Right $ alt @"php" (toAngle x)
-      Scip.Entity_EMPTY -> Left "toAngle: Unknown SCIP language"
+  Code.Entity_scip se -> case scipEntityToAngle se of
+      Just angle -> Right $ alt @"scip" angle
+      Nothing -> Left "toAngle: Unknown SCIP language"
 
   _ -> Left $
     "ToAngle: Unsupported language: " <> toShortCode (entityLanguage e)
@@ -498,25 +518,9 @@ instance ToQName Code.Entity where
       Lsif.Entity_swift x -> toQName x
       Lsif.Entity_typescript x -> toQName x
       Lsif.Entity_EMPTY -> pure $ Left "LSIF: language unsupported"
-    Code.Entity_scip se -> case se of -- enumerate all cases for scip
-      Scip.Entity_rust x -> toQName x
-      Scip.Entity_go x -> toQName x
-      Scip.Entity_typescript x -> toQName x
-      Scip.Entity_java x -> toQName x
-      Scip.Entity_kotlin x -> toQName x
-      Scip.Entity_swift x -> toQName x
-      Scip.Entity_python x -> toQName x
-      Scip.Entity_typescriptReact x -> toQName x
-      Scip.Entity_javascript x -> toQName x
-      Scip.Entity_javascriptReact x -> toQName x
-      Scip.Entity_c x -> toQName x
-      Scip.Entity_cpp x -> toQName x
-      Scip.Entity_ruby x -> toQName x
-      Scip.Entity_csharp x -> toQName x
-      Scip.Entity_visualBasic x -> toQName x
-      Scip.Entity_dart x -> toQName x
-      Scip.Entity_php x -> toQName x
-      Scip.Entity_EMPTY -> pure $ Left "SCIP: language unsupported"
+    Code.Entity_scip se -> case scipEntity se of
+        Just x -> toQName x
+        Nothing -> pure $ Left "SCIP: language unsupported"
     _ -> pure $ Left ("Language unsupported: " <> textShow (entityLanguage e))
 
 instance ToSymbolParent Code.Entity where

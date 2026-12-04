@@ -23,10 +23,9 @@ import qualified Glean.Schema.Code.Types as Code
 import qualified Glean.Schema.Src.Types as Src
 import qualified Glean.Schema.CodemarkupTypes.Types as Code
 import qualified Glean.Schema.Codemarkup.Types as Code
-import qualified Glean.Schema.CodeScip.Types as CodeScip
 import qualified Glean.Schema.Scip.Types as Scip
 
-import Glean.Glass.SymbolId (entityToAngle)
+import Glean.Glass.SymbolId (entityToAngle, scipEntity)
 import Glean.Glass.Utils ( searchRecursiveWithLimit )
 import qualified Glean.Glass.Types as Glass
 
@@ -45,8 +44,7 @@ getCommentsForEntity repo location entity = case entity of
     Left err -> pure (Left err)
     Right q -> Right <$> getEntityComments repo q
 
--- | SCIP documentation has no span of its own, so attribute it to the
--- definition
+-- | SCIP docs have no span, so use the definition location
 getScipComments
   :: Glass.LocationRange
   -> Maybe Scip.SomeEntity
@@ -70,28 +68,6 @@ scipDocumentation defnId =
     docs .= Angle.predicate @Scip.Documentation text
   ]
 
--- scip languages, just enumerate completely to stay total
-scipEntity :: CodeScip.Entity -> Maybe Scip.SomeEntity
-scipEntity e = case e of
-  CodeScip.Entity_rust x -> Just x
-  CodeScip.Entity_go x -> Just x
-  CodeScip.Entity_typescript x -> Just x
-  CodeScip.Entity_java x -> Just x
-  CodeScip.Entity_kotlin x -> Just x
-  CodeScip.Entity_swift x -> Just x
-  CodeScip.Entity_python x -> Just x
-  CodeScip.Entity_typescriptReact x -> Just x
-  CodeScip.Entity_javascript x -> Just x
-  CodeScip.Entity_javascriptReact x -> Just x
-  CodeScip.Entity_c x -> Just x
-  CodeScip.Entity_cpp x -> Just x
-  CodeScip.Entity_ruby x -> Just x
-  CodeScip.Entity_csharp x -> Just x
-  CodeScip.Entity_visualBasic x -> Just x
-  CodeScip.Entity_dart x -> Just x
-  CodeScip.Entity_php x -> Just x
-  CodeScip.Entity_EMPTY -> Nothing
-
 getEntityComments
   :: Glass.RepoName
   -> Angle Code.Entity
@@ -105,9 +81,8 @@ getEntityComments repo entity = do
       range <- mkLocationRange repo file span
       return (Glass.SymbolComment range mtext)
 
--- | Docs are always bytespans at the moment. Convert them out.
--- these files should be in the src.FileLines cache as they're almost always
--- the same file as the declaration location, which is already processed
+-- | Docs are always bytespans; their file is usually already in the
+-- src.FileLines cache with the declaration.
 mkLocationRange
    :: Glass.RepoName -> Src.File -> Src.ByteSpan
    -> Glean.RepoHaxl u w Glass.LocationRange

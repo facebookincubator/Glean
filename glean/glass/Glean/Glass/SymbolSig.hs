@@ -20,7 +20,8 @@ import Compat.Prettyprinter
 import qualified Glean.Haxl.Repos as Glean
 import qualified Glean.Schema.Code.Types as Code
 import qualified Glean.Schema.CodeLsif.Types as Lsif
-import qualified Glean.Schema.CodeScip.Types as Scip
+
+import Glean.Glass.SymbolId (scipEntity)
 
 import Glean.Glass.Pretty.Angle as Angle ( prettyAngleSignature )
 import Glean.Glass.Pretty.Cxx as Cxx ( prettyCxxSignature, Qualified(..) )
@@ -140,26 +141,9 @@ instance ToSymbolSignature Code.Entity where
     -- python pretty signatures
     Code.Entity_java x -> Java.prettyJavaSignature opts repo sym x
 
-    -- scip languages, just enumerate completely to stay total
-    Code.Entity_scip e -> case e of
-      Scip.Entity_rust x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_go x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_typescript x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_java x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_kotlin x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_swift x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_python x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_typescriptReact x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_javascript x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_javascriptReact x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_c x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_cpp x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_ruby x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_csharp x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_visualBasic x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_dart x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_php x -> SCIP.prettyScipSignature opts x
-      Scip.Entity_EMPTY -> pure Nothing
+    Code.Entity_scip e -> case scipEntity e of
+      Just x -> SCIP.prettyScipSignature opts x
+      Nothing -> pure Nothing
     -- lsif languages, just enumerate completely to stay total
     Code.Entity_lsif e -> case e of
       Lsif.Entity_erlang x -> LSIF.prettyLsifSignature opts x
