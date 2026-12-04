@@ -488,7 +488,6 @@ struct Annotation {
 @hack.Attributes{
   attributes = [
     "\GraphQLEnum('XFBGlassVisibility')",
-    "\GraphQLUnprefixedNamingScheme",
     "\SelfDescriptive",
     "\Oncalls('code_indexing')",
   ],
@@ -505,7 +504,6 @@ enum Visibility {
 @hack.Attributes{
   attributes = [
     "\GraphQLEnum('XFBGlassModifiers')",
-    "\GraphQLUnprefixedNamingScheme",
     "\SelfDescriptive",
     "\Oncalls('code_indexing')",
   ],
@@ -593,7 +591,6 @@ struct SearchContext {
 @hack.Attributes{
   attributes = [
     "\GraphQLEnum('XFBGlassSymbolKind')",
-    "\GraphQLUnprefixedNamingScheme",
     "\RelayFlowEnum",
     "\SelfDescriptive",
     "\Oncalls('code_indexing')",
@@ -639,7 +636,6 @@ enum SymbolKind {
 @hack.Attributes{
   attributes = [
     "\GraphQLEnum('XFBGlassLanguage')",
-    "\GraphQLUnprefixedNamingScheme",
     "\RelayFlowEnum",
     "\SelfDescriptive",
     "\Oncalls('code_indexing')",
@@ -681,7 +677,6 @@ enum Language {
 @hack.Attributes{
   attributes = [
     "\GraphQLEnum('XFBGlassDefinitionKind')",
-    "\GraphQLUnprefixedNamingScheme",
     "\SelfDescriptive",
     "\Oncalls('code_indexing')",
   ],
