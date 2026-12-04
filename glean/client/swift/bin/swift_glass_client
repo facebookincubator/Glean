@@ -1,8 +1,8 @@
 #!/usr/bin/env dotslash
 
-// @generated SignedSource<<f6f2f702234b7c37037d8780df2c11c7>>
+// @generated SignedSource<<fabf4fbd96e0fc822d6241951464b467>>
 // MSDK schedule URL: https://www.internalfb.com/intern/msdk/bump/?action=view&schedule_fbid=738319662142681
-// Sandcastle build trigger URL: https://www.internalfb.com/intern/sandcastle/job/63050395721298885/
+// Sandcastle build trigger URL: https://www.internalfb.com/intern/sandcastle/job/27021600990739591/
 
 {
     "name": "swift_glass_client",
@@ -10,19 +10,19 @@
     "build_info": {
         "config_script": "fbcode/glean/client/swift/msdk/swift_glass_client.dotslash.py",
         "commit_repo": "fbsource",
-        "commit_hash": "28df43bd898c864e1c86b8f1c1ad135f98ce79f8",
-        "commit_date": "2026-12-03 00:22:57 PST",
-        "commit_timestamp": 1796286177,
-        "msdk_package_fbid": "1880995636415712"
+        "commit_hash": "9b1f379d59d0a9d0f4c877d08eff3d362bc139f8",
+        "commit_date": "2026-12-04 00:22:07 PST",
+        "commit_timestamp": 1796372527,
+        "msdk_package_fbid": "1140146272121183"
     },
     "signatures": {
-        "msdk": "<<crypto.managed_sdk.mac:Aei9B2N_d5LZ_TEikhEndsoXHSY>>"
+        "msdk": "<<crypto.managed_sdk.mac:Aei9aQ4maIzARsDK43L0KWeCSnQ>>"
     },
     "platforms": {
         "linux/aarch64": {
             "scheme": "cas",
             "use_case_id": "dotslash_msdk_prod",
-            "digest": "a9beeb4dbb61f35b0bd7225c5266eb70d64ae66be368b85944235843d532d35b:57111457",
+            "digest": "5e445349d94db43b078f667d705338a9b79eaac203d03f901a285116847a05c9:57167376",
             "extract": {
                 "path": "swift_glass_client",
                 "decompress": "tar.zst"
@@ -42,7 +42,7 @@
         "linux/x86_64": {
             "scheme": "cas",
             "use_case_id": "dotslash_msdk_prod",
-            "digest": "832a38c0de27f6b7e9ee8b32a4a2dbb853014dca60f7ed93f86200baedcef5c2:59271446",
+            "digest": "c532dab1ea17572d0671125721e7b9f1069bfcb6fc2eb496b961fe74c966a738:59295805",
             "extract": {
                 "path": "swift_glass_client",
                 "decompress": "tar.zst"
@@ -61,7 +61,7 @@
         "macos/aarch64": {
             "scheme": "cas",
             "use_case_id": "dotslash_msdk_prod",
-            "digest": "d00451774254675269f6614aae3a9c40dfa32250c4ca780e9c7953d0f297d78c:6260326",
+            "digest": "325e4ed1e3ab18fc0bbb08f36c21bbada1b0591329846ee80a224e7ade7e50f8:6254307",
             "extract": {
                 "path": "swift_glass_client",
                 "decompress": "tar.zst"
