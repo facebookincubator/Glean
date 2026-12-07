@@ -34,7 +34,6 @@ use proto::scip::Index;
 use proto_rust::scip::Index;
 
 use crate::angle::Env;
-use crate::angle::WriteRoleFacts;
 use crate::lsif::LanguageId;
 
 mod angle;
@@ -89,40 +88,19 @@ struct BuildJsonArgs {
     )]
     ownership: bool,
 
-    /// Deprecated: role facts are written by default. The flag matters only
-    /// while the role-fact kill switch (`ROLE_FACTS_KILL_SWITCH`) is off,
-    /// when it restores the old opt-in. Still accepted because callers built
-    /// before role facts became the default pass it, such as `glean index`
-    /// (`Glean/SCIP/Driver.hs`).
+    /// Deprecated no-op: role facts are always written. Still accepted so
+    /// that command lines written when role facts were opt-in keep working.
     #[arg(
         long,
-        help = "Deprecated: scip.DefinitionRole and scip.ReferenceRole facts are written by default. Only has an effect while the JustKnob glean/scip_to_glean:enable_symbol_role_facts is off"
+        help = "Deprecated and ignored: scip.DefinitionRole and scip.ReferenceRole facts are always written"
     )]
     symbol_roles: bool,
-}
-
-/// JustKnob that turns off role facts by default: while it is off, they are
-/// written only with `--symbol-roles`, as before they became the default.
-#[cfg(feature = "facebook")]
-const ROLE_FACTS_KILL_SWITCH: &str = "glean/scip_to_glean:enable_symbol_role_facts";
-
-/// Whether role facts are written for a caller that does not pass
-/// `--symbol-roles`.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-enum DefaultRoleFacts {
-    Write,
-    /// The kill switch is off.
-    #[cfg_attr(
-        all(not(feature = "facebook"), not(test)),
-        expect(dead_code, reason = "only the internal build reads the kill switch")
-    )]
-    OnlyWithFlag,
 }
 
 #[cfg(feature = "facebook")]
 #[cli::main("scip_to_glean", error_logging(user(default_level = "info")))]
 async fn main(_fb: FacebookInit, args: BuildJsonArgs) -> Result<cli::ExitCode> {
-    build_json_with(args, default_role_facts_from_kill_switch())?;
+    build_json(args)?;
     Ok(cli::ExitCode::SUCCESS)
 }
 
@@ -131,36 +109,6 @@ fn main() -> Result<()> {
     env_logger::init();
     let args = BuildJsonArgs::parse();
     build_json(args)
-}
-
-/// Reads `ROLE_FACTS_KILL_SWITCH`. A failed read, for example without
-/// network access, counts as on, so role facts are still written.
-#[cfg(feature = "facebook")]
-fn default_role_facts_from_kill_switch() -> DefaultRoleFacts {
-    match justknobs::eval(ROLE_FACTS_KILL_SWITCH, None, None) {
-        Ok(true) => DefaultRoleFacts::Write,
-        Ok(false) => {
-            warn!(
-                "{ROLE_FACTS_KILL_SWITCH} is off: role facts are written only with --symbol-roles"
-            );
-            DefaultRoleFacts::OnlyWithFlag
-        }
-        Err(e) => {
-            warn!("Writing role facts: could not read {ROLE_FACTS_KILL_SWITCH}: {e:#}");
-            DefaultRoleFacts::Write
-        }
-    }
-}
-
-/// Role facts are written unless the kill switch is off and the caller did
-/// not pass `--symbol-roles`.
-fn write_role_facts(default: DefaultRoleFacts, symbol_roles_flag: bool) -> WriteRoleFacts {
-    match (default, symbol_roles_flag) {
-        (DefaultRoleFacts::Write, _) | (DefaultRoleFacts::OnlyWithFlag, true) => {
-            WriteRoleFacts::Yes
-        }
-        (DefaultRoleFacts::OnlyWithFlag, false) => WriteRoleFacts::No,
-    }
 }
 
 fn decode_scip_data(
@@ -270,28 +218,18 @@ fn human_size(bytes: u64) -> String {
     }
 }
 
-/// Converts the SCIP inputs with role facts written by default, as when the
-/// kill switch is on. Used by the open-source build, which has no JustKnobs,
-/// and by the tests, so that they never read the production knob.
-#[cfg(any(not(feature = "facebook"), test))]
+/// Converts the SCIP `input` files to Glean facts JSON, written to `output`.
 fn build_json(args: BuildJsonArgs) -> Result<()> {
-    build_json_with(args, DefaultRoleFacts::Write)
-}
-
-fn build_json_with(args: BuildJsonArgs, default_role_facts: DefaultRoleFacts) -> Result<()> {
     println!("{:?}", args);
     let default_language = args
         .language
         .as_ref()
         .and_then(|s| LanguageId::new(s).known());
 
-    if args.symbol_roles && default_role_facts == DefaultRoleFacts::Write {
-        warn!("--symbol-roles is deprecated and has no effect: role facts are written by default");
+    if args.symbol_roles {
+        warn!("--symbol-roles is deprecated and has no effect: role facts are always written");
     }
-    let mut env = Env::new(
-        args.ownership,
-        write_role_facts(default_role_facts, args.symbol_roles),
-    );
+    let mut env = Env::new(args.ownership);
     for input in &args.input {
         decode_scip_data(
             &mut env,
@@ -2042,17 +1980,12 @@ mod tests {
 
     /// Converts `doc` with the default arguments and returns the JSON output.
     fn convert(doc: Document) -> String {
-        convert_with(doc, DefaultRoleFacts::Write, false)
+        convert_with(doc, false)
     }
 
-    /// Converts `doc` with the kill switch in the state given by
-    /// `default_role_facts`, passing `--symbol-roles` if `symbol_roles`, and
-    /// returns the JSON output.
-    fn convert_with(
-        doc: Document,
-        default_role_facts: DefaultRoleFacts,
-        symbol_roles: bool,
-    ) -> String {
+    /// Converts `doc`, passing the deprecated `--symbol-roles` if
+    /// `symbol_roles`, and returns the JSON output.
+    fn convert_with(doc: Document, symbol_roles: bool) -> String {
         let mut scip_file = NamedTempFile::new().expect("unable to create temp file");
         let output_json = NamedTempFile::new().expect("unable to create temp file");
         write_scip_index(&mut scip_file, doc);
@@ -2062,7 +1995,7 @@ mod tests {
             output_json.path().to_path_buf(),
         );
         args.symbol_roles = symbol_roles;
-        build_json_with(args, default_role_facts).expect("failure building JSON");
+        build_json(args).expect("failure building JSON");
         std::fs::read_to_string(output_json.path()).expect("unable to read output")
     }
 
@@ -2145,11 +2078,11 @@ mod tests {
         assert!(args.symbol_roles);
     }
 
-    /// While the kill switch is on, `--symbol-roles` changes nothing.
+    /// `--symbol-roles` changes nothing: role facts are written either way.
     #[test]
     fn test_deprecated_symbol_roles_flag_changes_nothing() {
-        let without_flag = convert_with(doc_with_test_roles(), DefaultRoleFacts::Write, false);
-        let with_flag = convert_with(doc_with_test_roles(), DefaultRoleFacts::Write, true);
+        let without_flag = convert_with(doc_with_test_roles(), false);
+        let with_flag = convert_with(doc_with_test_roles(), true);
         assert!(
             find_predicate_facts(&without_flag, "scip.ReferenceRole.1").is_some(),
             "role facts should be written without --symbol-roles"
@@ -2157,49 +2090,6 @@ mod tests {
         assert_eq!(
             without_flag, with_flag,
             "--symbol-roles should not change the output"
-        );
-    }
-
-    #[test]
-    fn test_write_role_facts_for_each_kill_switch_state() {
-        for (default, symbol_roles, expected) in [
-            (DefaultRoleFacts::Write, false, WriteRoleFacts::Yes),
-            (DefaultRoleFacts::Write, true, WriteRoleFacts::Yes),
-            (DefaultRoleFacts::OnlyWithFlag, false, WriteRoleFacts::No),
-            (DefaultRoleFacts::OnlyWithFlag, true, WriteRoleFacts::Yes),
-        ] {
-            assert_eq!(
-                write_role_facts(default, symbol_roles),
-                expected,
-                "{default:?} with --symbol-roles={symbol_roles}"
-            );
-        }
-    }
-
-    /// With the kill switch off, role facts need `--symbol-roles` again, as
-    /// before they became the default. `glean index` passes the flag, so its
-    /// databases and the regression tests do not depend on the knob.
-    #[test]
-    fn test_kill_switch_off_restores_symbol_roles_opt_in() {
-        let without_flag =
-            convert_with(doc_with_test_roles(), DefaultRoleFacts::OnlyWithFlag, false);
-        let with_flag = convert_with(doc_with_test_roles(), DefaultRoleFacts::OnlyWithFlag, true);
-
-        for predicate in ["scip.DefinitionRole.1", "scip.ReferenceRole.1"] {
-            assert!(
-                find_predicate_facts(&without_flag, predicate).is_none(),
-                "{predicate} should need --symbol-roles while the kill switch is off"
-            );
-        }
-        assert_eq!(
-            occurrence_keys(&without_flag, "scip.Reference.1").len(),
-            1,
-            "the kill switch should remove only the role facts"
-        );
-        assert_eq!(
-            with_flag,
-            convert(doc_with_test_roles()),
-            "with --symbol-roles, the output should be the default output"
         );
     }
 

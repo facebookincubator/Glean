@@ -88,16 +88,6 @@ pub struct Env {
     /// ownership unit named after the document's qualified filepath, and
     /// all other facts to `NO_DOCUMENT_UNIT`.
     ownership: bool,
-    write_role_facts: WriteRoleFacts,
-}
-
-/// Whether to write a `scip.DefinitionRole` or `scip.ReferenceRole` fact for
-/// each role bit of an occurrence. `Yes` unless the role-fact kill switch is
-/// off (see `write_role_facts` in main.rs).
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum WriteRoleFacts {
-    No,
-    Yes,
 }
 
 /// Ownership unit of the facts that come from no SCIP document, such as
@@ -376,7 +366,7 @@ fn trim_ascii(bytes: &[u8]) -> &[u8] {
 }
 
 impl Env {
-    pub fn new(ownership: bool, write_role_facts: WriteRoleFacts) -> Self {
+    pub fn new(ownership: bool) -> Self {
         let mut env = Self {
             unique: 1,
             fact_id: HashMap::new(),
@@ -384,7 +374,6 @@ impl Env {
             kind_overrides: HashMap::new(),
             go_line_directive_maps: HashMap::new(),
             ownership,
-            write_role_facts,
         };
         env.out.set_unit(env.no_document_unit());
         env
@@ -897,11 +886,10 @@ impl Env {
     }
 
     /// Writes one occurrence: a `scip.Definition` fact if its roles include
-    /// `Definition`, else a `scip.Reference` fact. Unless role facts are
-    /// turned off, also writes one `scip.DefinitionRole` or
-    /// `scip.ReferenceRole` fact per other role it has. For example, a
-    /// reference with `ReadAccess` and `Test` gives one `scip.Reference` and
-    /// two `scip.ReferenceRole` facts.
+    /// `Definition`, else a `scip.Reference` fact. Also writes one
+    /// `scip.DefinitionRole` or `scip.ReferenceRole` fact per other role it
+    /// has. For example, a reference with `ReadAccess` and `Test` gives one
+    /// `scip.Reference` and two `scip.ReferenceRole` facts.
     fn emit_occurrence_facts(
         &mut self,
         symbol_id: ScipId,
@@ -915,9 +903,6 @@ impl Env {
             self.out.reference(symbol_id, file_range_id);
         }
 
-        if self.write_role_facts == WriteRoleFacts::No {
-            return;
-        }
         for role in roles.glean_roles() {
             if is_definition {
                 self.out.definition_role(symbol_id, file_range_id, role);
@@ -1253,7 +1238,7 @@ mod tests {
 
     #[test]
     fn test_file_language_of_perl() {
-        let env = Env::new(false, WriteRoleFacts::Yes);
+        let env = Env::new(false);
         assert!(
             matches!(
                 env.file_language_of("lib/Foo/Bar.pm"),
@@ -1276,7 +1261,7 @@ mod tests {
 
     #[test]
     fn test_file_language_of_perl_adjacent_extensions_unmapped() {
-        let env = Env::new(false, WriteRoleFacts::Yes);
+        let env = Env::new(false);
         assert!(
             env.file_language_of("t/basic.t").is_none(),
             "`.t` is not Perl-specific"
@@ -1293,7 +1278,7 @@ mod tests {
 
     #[test]
     fn test_file_language_of_unaffected_by_perl_arm() {
-        let env = Env::new(false, WriteRoleFacts::Yes);
+        let env = Env::new(false);
         assert!(matches!(
             env.file_language_of("main.rs"),
             Some(LanguageId::Rust)
