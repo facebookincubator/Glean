@@ -73,7 +73,8 @@ jobs:
           dotnet-version: 7.0.x # Required by `scip-dotnet`.
 
       - name: Install indexer (dotnet)
-        run: dotnet tool install --tool-path $LOCAL_BIN scip-dotnet
+        # Pinned: scip-dotnet 0.2.16 and later need .NET 8 or newer.
+        run: dotnet tool install --tool-path $LOCAL_BIN scip-dotnet --version 0.2.14
 
       - name: Setup Go
         uses: actions/setup-go@v5
