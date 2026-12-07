@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <string_view>
+
 #include <folly/logging/AutoTimer.h>
 
 namespace facebook {
@@ -16,7 +18,7 @@ namespace rts {
 
 struct TimerLogger {
   void operator()(
-      folly::StringPiece msg,
+      std::string_view msg,
       const std::chrono::duration<double>& sec) const;
 };
 

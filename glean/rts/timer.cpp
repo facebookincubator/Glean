@@ -8,10 +8,12 @@
 
 #include "glean/rts/timer.h"
 
+#include <string_view>
+
 namespace facebook::glean::rts {
 
 void TimerLogger::operator()(
-    folly::StringPiece msg,
+    std::string_view msg,
     const std::chrono::duration<double>& sec) const {
   VLOG(1) << msg << " in "
           << prettyPrint(sec.count(), folly::PrettyType::PRETTY_TIME);
