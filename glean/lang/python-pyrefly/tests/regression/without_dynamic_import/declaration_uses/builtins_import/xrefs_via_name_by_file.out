@@ -49,12 +49,18 @@
           "source": { "length": 8, "start": 246 },
           "target": { "key": "builtins" }
         },
-        { "source": { "length": 8, "start": 309 }, "target": { "key": "" } },
+        {
+          "source": { "length": 8, "start": 309 },
+          "target": { "key": "builtins" }
+        },
         {
           "source": { "length": 8, "start": 309 },
           "target": { "key": "mod.builtins" }
         },
-        { "source": { "length": 8, "start": 334 }, "target": { "key": "" } },
+        {
+          "source": { "length": 8, "start": 334 },
+          "target": { "key": "builtins" }
+        },
         {
           "source": { "length": 8, "start": 334 },
           "target": { "key": "mod.builtins" }
