@@ -1,0 +1,38 @@
+[
+  "@generated",
+  {
+    "key": {
+      "declaration": {
+        "variable": {
+          "key": { "name": { "key": "mod.describe.<locals>.value" } }
+        }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/declaration_uses/builtins_import/mod.py"
+      },
+      "span": { "length": 5, "start": 347 }
+    }
+  },
+  {
+    "key": {
+      "declaration": {
+        "variable": { "key": { "name": { "key": "mod.size.<locals>.values" } } }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/declaration_uses/builtins_import/mod.py"
+      },
+      "span": { "length": 6, "start": 410 }
+    }
+  },
+  {
+    "key": {
+      "declaration": {
+        "variable": { "key": { "name": { "key": "mod.size.<locals>.values" } } }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/declaration_uses/builtins_import/mod.py"
+      },
+      "span": { "length": 6, "start": 424 }
+    }
+  }
+]

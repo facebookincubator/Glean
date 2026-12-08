@@ -1,0 +1,53 @@
+[
+  "@generated",
+  {
+    "key": {
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/declaration_uses/builtins_import/mod.py"
+      },
+      "xrefs": [
+        {
+          "source": { "length": 3, "start": 262 },
+          "target": { "key": "builtins.len" }
+        },
+        { "source": { "length": 3, "start": 262 }, "target": { "key": "len" } },
+        { "source": { "length": 3, "start": 318 }, "target": { "key": "str" } },
+        { "source": { "length": 3, "start": 343 }, "target": { "key": "str" } },
+        { "source": { "length": 3, "start": 378 }, "target": { "key": "int" } },
+        { "source": { "length": 3, "start": 387 }, "target": { "key": "int" } },
+        { "source": { "length": 3, "start": 420 }, "target": { "key": "len" } },
+        {
+          "source": { "length": 4, "start": 373 },
+          "target": { "key": "list" }
+        },
+        {
+          "source": { "length": 5, "start": 347 },
+          "target": { "key": "mod.describe.<locals>.value" }
+        },
+        {
+          "source": { "length": 6, "start": 298 },
+          "target": { "key": "object" }
+        },
+        { "source": { "length": 6, "start": 403 }, "target": { "key": "len" } },
+        {
+          "source": { "length": 6, "start": 410 },
+          "target": { "key": "mod.size.<locals>.values" }
+        },
+        {
+          "source": { "length": 6, "start": 424 },
+          "target": { "key": "mod.size.<locals>.values" }
+        },
+        {
+          "source": { "length": 8, "start": 232 },
+          "target": { "key": "builtins" }
+        },
+        {
+          "source": { "length": 8, "start": 246 },
+          "target": { "key": "builtins" }
+        },
+        { "source": { "length": 8, "start": 309 }, "target": { "key": "" } },
+        { "source": { "length": 8, "start": 334 }, "target": { "key": "" } }
+      ]
+    }
+  }
+]
