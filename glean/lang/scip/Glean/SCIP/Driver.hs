@@ -91,8 +91,12 @@ resolveScipToGlean Nothing = do
       error "scip-to-glean not found. Please install it or \
             \pass --scip-to-glean <path>"
 
--- | Run the scip-to-glean binary. @--symbol-roles@ is safe here because
--- @glean index@ creates the database with its own schema.
+-- | Convert @scipFile@ to Glean facts with the scip-to-glean binary
+-- @rustIndexer@, writing its JSON output under @tmpDir@, and return that
+-- JSON. With @sourceRoot@, the converter also reads the source files to
+-- write @src.FileLines@ facts. The output includes @scip.DefinitionRole@
+-- and @scip.ReferenceRole@ facts, which is safe here because @glean index@
+-- creates the database with its own schema.
 runRustIndexer :: FilePath -> FilePath -> FilePath
   -> Maybe FilePath -> IO Aeson.Value
 runRustIndexer rustIndexer scipFile tmpDir sourceRoot = do
@@ -101,7 +105,6 @@ runRustIndexer rustIndexer scipFile tmpDir sourceRoot = do
   let baseArgs =
         [ "--input", scipFile
         , "--infer-language"
-        , "--symbol-roles"
         , "--output", jsonPath ]
       args = case sourceRoot of
         Just root -> baseArgs ++ ["--source-root", root]
