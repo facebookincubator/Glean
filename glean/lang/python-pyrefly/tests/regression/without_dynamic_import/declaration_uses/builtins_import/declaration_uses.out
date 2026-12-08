@@ -3,6 +3,54 @@
   {
     "key": {
       "declaration": {
+        "imp": {
+          "key": {
+            "as_name": { "key": "mod.builtins" },
+            "from_name": { "key": "builtins" }
+          }
+        }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/declaration_uses/builtins_import/mod.py"
+      },
+      "span": { "length": 8, "start": 309 }
+    }
+  },
+  {
+    "key": {
+      "declaration": {
+        "imp": {
+          "key": {
+            "as_name": { "key": "mod.builtins" },
+            "from_name": { "key": "builtins" }
+          }
+        }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/declaration_uses/builtins_import/mod.py"
+      },
+      "span": { "length": 8, "start": 334 }
+    }
+  },
+  {
+    "key": {
+      "declaration": {
+        "imp": {
+          "key": {
+            "as_name": { "key": "mod.length" },
+            "from_name": { "key": "builtins.len" }
+          }
+        }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/declaration_uses/builtins_import/mod.py"
+      },
+      "span": { "length": 6, "start": 403 }
+    }
+  },
+  {
+    "key": {
+      "declaration": {
         "variable": {
           "key": { "name": { "key": "mod.describe.<locals>.value" } }
         }
