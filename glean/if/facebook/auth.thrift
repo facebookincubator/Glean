@@ -23,6 +23,10 @@
 // glean/github/if/fb303_core.thrift stub convention: it satisfies the
 // "package required" lint without declaring a URI, and does not affect wire
 // format or codegen symbols.
+
+include "thrift/annotation/thrift.thrift"
+
+@thrift.AllowLegacyMissingUris
 package;
 
 namespace cpp2 facebook.glean.auth
