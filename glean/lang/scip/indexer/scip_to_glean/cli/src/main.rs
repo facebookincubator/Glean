@@ -87,14 +87,6 @@ struct BuildJsonArgs {
         help = "Attribute the facts decoded from each document to a Glean ownership unit named after the document's filepath, as written in src.File. Needed for incremental and ACL-enabled databases"
     )]
     ownership: bool,
-
-    /// Deprecated no-op: role facts are always written. Still accepted so
-    /// that command lines written when role facts were opt-in keep working.
-    #[arg(
-        long,
-        help = "Deprecated and ignored: scip.DefinitionRole and scip.ReferenceRole facts are always written"
-    )]
-    symbol_roles: bool,
 }
 
 #[cfg(feature = "facebook")]
@@ -226,9 +218,6 @@ fn build_json(args: BuildJsonArgs) -> Result<()> {
         .as_ref()
         .and_then(|s| LanguageId::new(s).known());
 
-    if args.symbol_roles {
-        warn!("--symbol-roles is deprecated and has no effect: role facts are always written");
-    }
     let mut env = Env::new(args.ownership);
     for input in &args.input {
         decode_scip_data(
@@ -392,7 +381,6 @@ mod tests {
             source_root: None,
             shard: None,
             ownership: false,
-            symbol_roles: false,
         }
     }
 
@@ -433,7 +421,6 @@ mod tests {
             source_root: None,
             shard: None,
             ownership: false,
-            symbol_roles: false,
         };
 
         build_json(args).expect("failure building JSON");
@@ -459,7 +446,6 @@ mod tests {
             source_root: None,
             shard: Some(100),
             ownership: false,
-            symbol_roles: false,
         };
 
         build_json(args).expect("failure building JSON");
@@ -662,7 +648,6 @@ mod tests {
             source_root: None,
             shard: None,
             ownership: false,
-            symbol_roles: false,
         };
         build_json(args).expect("failure building JSON");
 
@@ -713,7 +698,6 @@ mod tests {
             source_root: Some(source_dir.path().to_path_buf()),
             shard: None,
             ownership: false,
-            symbol_roles: false,
         };
         build_json(args).expect("failure building JSON");
 
@@ -758,7 +742,6 @@ mod tests {
             source_root: None,
             shard: None,
             ownership: false,
-            symbol_roles: false,
         };
         build_json(args).expect("failure building JSON");
 
@@ -912,7 +895,6 @@ mod tests {
             source_root: None,
             shard: None,
             ownership: false,
-            symbol_roles: false,
         };
         build_json(args).expect("failure building JSON");
 
@@ -971,7 +953,6 @@ mod tests {
             source_root: None,
             shard: None,
             ownership: false,
-            symbol_roles: false,
         };
         build_json(args).expect("failure building JSON");
 
@@ -1022,7 +1003,6 @@ mod tests {
             source_root: None,
             shard: None,
             ownership: false,
-            symbol_roles: false,
         };
         build_json(args).expect("failure building JSON");
 
@@ -1980,22 +1960,15 @@ mod tests {
 
     /// Converts `doc` with the default arguments and returns the JSON output.
     fn convert(doc: Document) -> String {
-        convert_with(doc, false)
-    }
-
-    /// Converts `doc`, passing the deprecated `--symbol-roles` if
-    /// `symbol_roles`, and returns the JSON output.
-    fn convert_with(doc: Document, symbol_roles: bool) -> String {
         let mut scip_file = NamedTempFile::new().expect("unable to create temp file");
         let output_json = NamedTempFile::new().expect("unable to create temp file");
         write_scip_index(&mut scip_file, doc);
 
-        let mut args = build_args(
+        build_json(build_args(
             scip_file.path().to_path_buf(),
             output_json.path().to_path_buf(),
-        );
-        args.symbol_roles = symbol_roles;
-        build_json(args).expect("failure building JSON");
+        ))
+        .expect("failure building JSON");
         std::fs::read_to_string(output_json.path()).expect("unable to read output")
     }
 
@@ -2062,38 +2035,7 @@ mod tests {
             .unwrap_or_default()
     }
 
-    /// Callers built before role facts became the default still pass
-    /// `--symbol-roles`, so it must keep parsing.
-    #[test]
-    fn test_deprecated_symbol_roles_flag_still_parses() {
-        let args = BuildJsonArgs::try_parse_from([
-            "scip_to_glean",
-            "--input",
-            "index.scip",
-            "--output",
-            "facts.json",
-            "--symbol-roles",
-        ])
-        .expect("--symbol-roles should still be accepted");
-        assert!(args.symbol_roles);
-    }
-
-    /// `--symbol-roles` changes nothing: role facts are written either way.
-    #[test]
-    fn test_deprecated_symbol_roles_flag_changes_nothing() {
-        let without_flag = convert_with(doc_with_test_roles(), false);
-        let with_flag = convert_with(doc_with_test_roles(), true);
-        assert!(
-            find_predicate_facts(&without_flag, "scip.ReferenceRole.1").is_some(),
-            "role facts should be written without --symbol-roles"
-        );
-        assert_eq!(
-            without_flag, with_flag,
-            "--symbol-roles should not change the output"
-        );
-    }
-
-    /// Role facts are written without any flag.
+    /// Role facts are written for definitions and for references.
     #[test]
     fn test_symbol_roles_written_for_definitions_and_references() {
         let output = convert(doc_with_test_roles());
