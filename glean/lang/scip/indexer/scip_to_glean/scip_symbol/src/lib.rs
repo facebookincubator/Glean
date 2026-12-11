@@ -321,18 +321,8 @@ fn parse_simple_descriptor(name: String, suffix_char: u8, pos: usize) -> (Descri
         _ => unreachable!(),
     };
 
-    // For macros, include the '!' in the name
-    let final_name = if matches!(kind, DescriptorKind::Macro) {
-        format!("{}!", name)
-    } else {
-        name
-    };
-
     (
-        Descriptor {
-            name: final_name,
-            kind,
-        },
+        Descriptor { name, kind },
         pos + 1, // Skip suffix
     )
 }
@@ -457,7 +447,7 @@ mod tests {
         assert_eq!(descriptors.len(), 2);
         assert_eq!(descriptors[0].name, "macros");
         assert_eq!(descriptors[0].kind, DescriptorKind::Namespace);
-        assert_eq!(descriptors[1].name, "println!");
+        assert_eq!(descriptors[1].name, "println");
         assert_eq!(descriptors[1].kind, DescriptorKind::Macro);
     }
 

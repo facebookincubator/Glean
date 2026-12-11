@@ -87,6 +87,12 @@ struct BuildJsonArgs {
         help = "Attribute the facts decoded from each document to a Glean ownership unit named after the document's filepath, as written in src.File. Needed for incremental and ACL-enabled databases"
     )]
     ownership: bool,
+
+    #[arg(
+        long,
+        help = "Also write the parts of each global symbol (scheme, package, descriptors) as scip.ParsedSymbol, scip.SymbolParts and scip.PartsSymbol facts. The database schema must have these predicates"
+    )]
+    symbol_parts: bool,
 }
 
 #[cfg(feature = "facebook")]
@@ -218,7 +224,7 @@ fn build_json(args: BuildJsonArgs) -> Result<()> {
         .as_ref()
         .and_then(|s| LanguageId::new(s).known());
 
-    let mut env = Env::new(args.ownership);
+    let mut env = Env::new(args.ownership, args.symbol_parts);
     for input in &args.input {
         decode_scip_data(
             &mut env,
@@ -367,6 +373,7 @@ mod tests {
     #[cfg(not(feature = "facebook"))]
     use super::proto::scip::symbol_information;
     use super::*;
+    use crate::angle::DescriptorSuffix;
     use crate::angle::SymbolRole;
     use crate::lsif::SymbolKind;
 
@@ -381,6 +388,7 @@ mod tests {
             source_root: None,
             shard: None,
             ownership: false,
+            symbol_parts: false,
         }
     }
 
@@ -421,6 +429,7 @@ mod tests {
             source_root: None,
             shard: None,
             ownership: false,
+            symbol_parts: false,
         };
 
         build_json(args).expect("failure building JSON");
@@ -446,6 +455,7 @@ mod tests {
             source_root: None,
             shard: Some(100),
             ownership: false,
+            symbol_parts: false,
         };
 
         build_json(args).expect("failure building JSON");
@@ -648,6 +658,7 @@ mod tests {
             source_root: None,
             shard: None,
             ownership: false,
+            symbol_parts: false,
         };
         build_json(args).expect("failure building JSON");
 
@@ -698,6 +709,7 @@ mod tests {
             source_root: Some(source_dir.path().to_path_buf()),
             shard: None,
             ownership: false,
+            symbol_parts: false,
         };
         build_json(args).expect("failure building JSON");
 
@@ -742,6 +754,7 @@ mod tests {
             source_root: None,
             shard: None,
             ownership: false,
+            symbol_parts: false,
         };
         build_json(args).expect("failure building JSON");
 
@@ -895,6 +908,7 @@ mod tests {
             source_root: None,
             shard: None,
             ownership: false,
+            symbol_parts: false,
         };
         build_json(args).expect("failure building JSON");
 
@@ -953,6 +967,7 @@ mod tests {
             source_root: None,
             shard: None,
             ownership: false,
+            symbol_parts: false,
         };
         build_json(args).expect("failure building JSON");
 
@@ -1003,6 +1018,7 @@ mod tests {
             source_root: None,
             shard: None,
             ownership: false,
+            symbol_parts: false,
         };
         build_json(args).expect("failure building JSON");
 
@@ -1960,15 +1976,22 @@ mod tests {
 
     /// Converts `doc` with the default arguments and returns the JSON output.
     fn convert(doc: Document) -> String {
+        convert_with(doc, false)
+    }
+
+    /// Converts `doc` with the default arguments, plus `--symbol-parts` if
+    /// `symbol_parts`, and returns the JSON output.
+    fn convert_with(doc: Document, symbol_parts: bool) -> String {
         let mut scip_file = NamedTempFile::new().expect("unable to create temp file");
         let output_json = NamedTempFile::new().expect("unable to create temp file");
         write_scip_index(&mut scip_file, doc);
 
-        build_json(build_args(
+        let mut args = build_args(
             scip_file.path().to_path_buf(),
             output_json.path().to_path_buf(),
-        ))
-        .expect("failure building JSON");
+        );
+        args.symbol_parts = symbol_parts;
+        build_json(args).expect("failure building JSON");
         std::fs::read_to_string(output_json.path()).expect("unable to read output")
     }
 
@@ -2138,6 +2161,281 @@ mod tests {
         assert_eq!(
             role_count, 3,
             "Test on the definition, ReadAccess and Test on the reference"
+        );
+    }
+
+    /// The parts of a symbol as written in a `scip.ParsedSymbol` key: the
+    /// scheme, the package's manager, name and version, then each descriptor
+    /// as `(name, disambiguator, suffix)`, first descriptor first.
+    type Parts = (String, [String; 3], Vec<(String, String, u64)>);
+
+    /// The value of an inline string-keyed fact such as `{"key": "util"}`.
+    fn key_str(fact: &serde_json::Value) -> String {
+        fact["key"]
+            .as_str()
+            .expect("fact key should be a string")
+            .to_string()
+    }
+
+    /// Reads a `scip.ParsedSymbol` key.
+    fn parts_of_key(key: &serde_json::Value) -> Parts {
+        let package = &key["packageInfo"]["key"];
+        let mut descriptors = Vec::new();
+        let mut chain = Some(&key["descriptors"]["key"]);
+        while let Some(link) = chain {
+            let descriptor = &link["descriptor"];
+            descriptors.push((
+                key_str(&descriptor["name"]),
+                key_str(&descriptor["disambiguator"]),
+                descriptor["suffix"]
+                    .as_u64()
+                    .expect("suffix should be a number"),
+            ));
+            chain = link.get("enclosing").map(|enclosing| &enclosing["key"]);
+        }
+        descriptors.reverse();
+        (
+            key_str(&key["scheme"]),
+            [
+                key_str(&package["manager"]),
+                key_str(&package["name"]),
+                key_str(&package["version"]),
+            ],
+            descriptors,
+        )
+    }
+
+    /// The facts of `predicate` keyed by id.
+    fn facts_by_id(json: &str, predicate: &str) -> HashMap<u64, serde_json::Value> {
+        find_predicate_facts(json, predicate)
+            .map(|facts| {
+                facts
+                    .as_array()
+                    .expect("facts should be array")
+                    .iter()
+                    .map(|fact| {
+                        (
+                            fact["id"].as_u64().expect("fact should have an id"),
+                            fact["key"].clone(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The parts of each symbol, read through `predicate`
+    /// (`scip.SymbolParts.1` or `scip.PartsSymbol.1`), keyed by symbol string.
+    fn symbol_parts(json: &str, predicate: &str) -> HashMap<String, Parts> {
+        let symbols = facts_by_id(json, "scip.Symbol.1");
+        let parsed = facts_by_id(json, "scip.ParsedSymbol.1");
+        let Some(facts) = find_predicate_facts(json, predicate) else {
+            return HashMap::new();
+        };
+        facts
+            .as_array()
+            .expect("facts should be array")
+            .iter()
+            .map(|fact| {
+                let symbol = &symbols[&fact["key"]["symbol"].as_u64().expect("symbol id")];
+                let parts = &parsed[&fact["key"]["parts"].as_u64().expect("parts id")];
+                (
+                    symbol.as_str().expect("symbol string").to_string(),
+                    parts_of_key(parts),
+                )
+            })
+            .collect()
+    }
+
+    /// One reference to each symbol in `symbols`, in a Python document.
+    fn doc_referencing(symbols: &[&str]) -> Document {
+        let mut doc = Document::new();
+        doc.relative_path = "mypkg/main.py".to_string();
+        doc.language = "python".to_string();
+        doc.occurrences = symbols
+            .iter()
+            .zip(1..)
+            .map(|(symbol, line)| occurrence(symbol, vec![line, 0, 4], &[]))
+            .collect();
+        doc
+    }
+
+    fn descriptor(
+        name: &str,
+        disambiguator: &str,
+        suffix: DescriptorSuffix,
+    ) -> (String, String, u64) {
+        (name.to_string(), disambiguator.to_string(), suffix as u64)
+    }
+
+    fn package(manager: &str, name: &str, version: &str) -> [String; 3] {
+        [manager.to_string(), name.to_string(), version.to_string()]
+    }
+
+    #[test]
+    fn test_symbol_parts_of_global_symbols() {
+        use DescriptorSuffix::*;
+        let method = "scip-python python mypkg 1.0 `util`/Reader#Inner#run(+1).";
+        let parameter = "scip-python python mypkg 1.0 `util`/Reader#close().(path)";
+        let type_parameter = "scip-python python mypkg 1.0 `util`/Box#[T]";
+        let escaped = "scip-python python mypkg 1.0 `util`/`odd name``s`.";
+        let macro_with_empty_package = "rust-analyzer . . . macros/println!";
+        let output = convert_with(
+            doc_referencing(&[
+                method,
+                parameter,
+                type_parameter,
+                escaped,
+                macro_with_empty_package,
+            ]),
+            true,
+        );
+        let parts = symbol_parts(&output, "scip.SymbolParts.1");
+
+        let python = || ("scip-python".to_string(), package("python", "mypkg", "1.0"));
+        let util = descriptor("util", "", Namespace);
+        let reader = descriptor("Reader", "", Type);
+        let expected: HashMap<String, Parts> = [
+            (
+                method,
+                python(),
+                vec![
+                    util.clone(),
+                    reader.clone(),
+                    descriptor("Inner", "", Type),
+                    descriptor("run", "+1", Method),
+                ],
+            ),
+            (
+                parameter,
+                python(),
+                vec![
+                    util.clone(),
+                    reader,
+                    descriptor("close", "", Method),
+                    descriptor("path", "", Parameter),
+                ],
+            ),
+            (
+                type_parameter,
+                python(),
+                vec![
+                    util.clone(),
+                    descriptor("Box", "", Type),
+                    descriptor("T", "", TypeParameter),
+                ],
+            ),
+            (
+                escaped,
+                python(),
+                vec![util, descriptor("odd name`s", "", Term)],
+            ),
+            (
+                macro_with_empty_package,
+                ("rust-analyzer".to_string(), package("", "", "")),
+                vec![
+                    descriptor("macros", "", Namespace),
+                    descriptor("println", "", Macro),
+                ],
+            ),
+        ]
+        .into_iter()
+        .map(|(symbol, (scheme, package), descriptors)| {
+            (symbol.to_string(), (scheme, package, descriptors))
+        })
+        .collect();
+        assert_eq!(parts, expected, "each global symbol should have its parts");
+
+        assert_eq!(
+            symbol_parts(&output, "scip.PartsSymbol.1"),
+            parts,
+            "scip.PartsSymbol should have the same pairs as scip.SymbolParts"
+        );
+    }
+
+    /// A macro's descriptor name has no `!`, but its `scip.SymbolName` keeps it.
+    #[test]
+    fn test_macro_symbol_name_keeps_bang() {
+        let output = convert_with(
+            doc_referencing(&["rust-analyzer . . . macros/println!"]),
+            true,
+        );
+        let names: Vec<String> = facts_by_id(&output, "scip.LocalName.1")
+            .values()
+            .map(|name| name.as_str().expect("name string").to_string())
+            .collect();
+        assert_eq!(
+            names,
+            vec!["println!".to_string()],
+            "SymbolName should be println!"
+        );
+    }
+
+    #[test]
+    fn test_no_symbol_parts_for_local_or_malformed_symbols() {
+        let output = convert_with(
+            doc_referencing(&["local 0", "s:010ContactRowA10CacheTests"]),
+            true,
+        );
+        assert_eq!(
+            fact_ids(&output, "scip.Symbol.1").len(),
+            2,
+            "both symbols should still be written"
+        );
+        assert!(
+            symbol_parts(&output, "scip.SymbolParts.1").is_empty(),
+            "a local symbol and a symbol without descriptors have no parts"
+        );
+    }
+
+    #[test]
+    fn test_no_symbol_parts_by_default() {
+        let output = convert(doc_referencing(&[
+            "scip-python python mypkg 1.0 `util`/Reader#",
+        ]));
+        for predicate in [
+            "scip.ParsedSymbol.1",
+            "scip.SymbolParts.1",
+            "scip.PartsSymbol.1",
+        ] {
+            assert!(
+                find_predicate_facts(&output, predicate).is_none(),
+                "{predicate} should not be written without --symbol-parts"
+            );
+        }
+    }
+
+    #[test]
+    fn test_sharded_symbol_parts_carry_their_symbol_and_parts() {
+        let mut scip_file = NamedTempFile::new().expect("unable to create temp file");
+        let output_json_dir = tempfile::TempDir::new().expect("unable to create temp dir");
+        write_scip_index(
+            &mut scip_file,
+            doc_referencing(&[
+                "scip-python python mypkg 1.0 `util`/Reader#",
+                "scip-python python mypkg 1.0 `util`/Reader#close().",
+            ]),
+        );
+
+        let mut args = build_args(
+            scip_file.path().to_path_buf(),
+            output_json_dir.path().to_path_buf(),
+        );
+        args.shard = Some(1);
+        args.symbol_parts = true;
+        build_json(args).expect("failure building JSON");
+
+        let shards: Vec<String> = std::fs::read_dir(output_json_dir.path())
+            .unwrap()
+            .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+            .collect();
+        let symbols_with_parts: usize = shards
+            .iter()
+            .map(|json| symbol_parts(json, "scip.SymbolParts.1").len())
+            .sum();
+        assert_eq!(
+            symbols_with_parts, 2,
+            "each symbol's parts should be readable within its shard"
         );
     }
 }

@@ -10,10 +10,14 @@ use std::rc::Rc;
 
 use ahash::AHashMap as HashMap;
 use ahash::AHashSet as HashSet;
+use scip_symbol::Descriptor;
+use scip_symbol::DescriptorKind;
+use scip_symbol::Package;
 use serde::Serialize;
 
 use crate::GleanRange;
 use crate::ToolInfo;
+use crate::angle::DescriptorSuffix;
 use crate::angle::ScipId;
 use crate::angle::SymbolRole;
 use crate::lsif::LanguageId;
@@ -128,6 +132,99 @@ struct DisplayNameSymbol {
     symbol: ScipId,
 }
 
+/// The key of `scip.ParsedSymbol`. Its nested facts are written inline, so a
+/// `scip.ParsedSymbol` fact needs no other fact in its shard; Glean stores
+/// each distinct nested fact once.
+#[derive(Serialize, Clone, Eq, PartialEq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub struct ParsedSymbol {
+    scheme: Key<Box<str>>,
+    package_info: Key<PackageKey>,
+    descriptors: Key<Descriptors>,
+}
+#[derive(Serialize, Clone, Eq, PartialEq, Hash)]
+struct PackageKey {
+    manager: Key<Box<str>>,
+    name: Key<Box<str>>,
+    version: Key<Box<str>>,
+}
+/// The key of `scip.Descriptors`: the last descriptor, and the chain of the
+/// descriptors before it, absent for the first descriptor. Glean JSON writes
+/// a present `maybe` as its value and an absent one as a missing field.
+#[derive(Serialize, Clone, Eq, PartialEq, Hash)]
+struct Descriptors {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    enclosing: Option<Box<Key<Descriptors>>>,
+    descriptor: DescriptorValue,
+}
+/// A `scip.Descriptor` value (a type, not a predicate).
+#[derive(Serialize, Clone, Eq, PartialEq, Hash)]
+struct DescriptorValue {
+    name: Key<Box<str>>,
+    disambiguator: Key<Box<str>>,
+    suffix: u8,
+}
+/// The key of both `scip.SymbolParts` and `scip.PartsSymbol`, which have the
+/// same fields in a different order, as for `DisplayNameSymbol`.
+#[derive(Serialize, Clone, Eq, PartialEq, Hash)]
+struct SymbolParts {
+    symbol: ScipId,
+    parts: ScipId,
+}
+
+impl ParsedSymbol {
+    /// `None` if there are no descriptors: such a symbol is not a valid global
+    /// symbol (e.g. a raw Swift USR) and has no parts.
+    pub fn new(scheme: String, package: Package, descriptors: Vec<Descriptor>) -> Option<Self> {
+        let descriptors = descriptors
+            .into_iter()
+            .fold(None, |enclosing, descriptor| {
+                Some(Key {
+                    key: Descriptors {
+                        enclosing: enclosing.map(Box::new),
+                        descriptor: DescriptorValue::new(descriptor),
+                    },
+                })
+            })?;
+        Some(Self {
+            scheme: istr(scheme),
+            package_info: Key {
+                key: PackageKey {
+                    manager: istr(package.manager.unwrap_or_default()),
+                    name: istr(package.name.unwrap_or_default()),
+                    version: istr(package.version.unwrap_or_default()),
+                },
+            },
+            descriptors,
+        })
+    }
+}
+
+impl DescriptorValue {
+    fn new(descriptor: Descriptor) -> Self {
+        let (suffix, disambiguator) = match descriptor.kind {
+            DescriptorKind::Namespace => (DescriptorSuffix::Namespace, None),
+            DescriptorKind::Type => (DescriptorSuffix::Type, None),
+            DescriptorKind::Term => (DescriptorSuffix::Term, None),
+            DescriptorKind::Method { disambiguator } => (DescriptorSuffix::Method, disambiguator),
+            DescriptorKind::TypeParameter => (DescriptorSuffix::TypeParameter, None),
+            DescriptorKind::Parameter => (DescriptorSuffix::Parameter, None),
+            DescriptorKind::Meta => (DescriptorSuffix::Meta, None),
+            DescriptorKind::Macro => (DescriptorSuffix::Macro, None),
+        };
+        Self {
+            name: istr(descriptor.name),
+            disambiguator: istr(disambiguator.unwrap_or_default()),
+            suffix: suffix as u8,
+        }
+    }
+}
+
+/// A string-keyed fact (`scip.IStr` or `scip.LocalName`) written inline.
+fn istr(text: String) -> Key<Box<str>> {
+    Key { key: text.into() }
+}
+
 /// A node in the fact graph.
 #[derive(Eq, Hash, PartialEq, Clone)]
 enum Node {
@@ -151,6 +248,8 @@ enum Node {
     FileLines(Owned<Key<FileLines>>),
     DisplayNameSymbol(Owned<Key<DisplayNameSymbol>>),
     DisplayName(Owned<IdKey<Box<str>>>),
+    SymbolParts(Owned<Key<SymbolParts>>),
+    ParsedSymbol(Owned<IdKey<ParsedSymbol>>),
 }
 
 /// The JSON output we will generate, suitable for Glean to import.
@@ -181,6 +280,8 @@ pub struct GleanJSONOutput {
     display_names: Vec<Owned<IdKey<Box<str>>>>,
     display_name_symbols: Vec<Owned<Key<DisplayNameSymbol>>>,
     file_lines: Vec<Owned<Key<FileLines>>>,
+    parsed_symbols: Vec<Owned<IdKey<ParsedSymbol>>>,
+    symbol_parts: Vec<Owned<Key<SymbolParts>>>,
 }
 
 impl<I> From<I> for GleanJSONOutput
@@ -211,6 +312,8 @@ where
                 Node::FileLines(node) => output.file_lines.push(node),
                 Node::DisplayNameSymbol(node) => output.display_name_symbols.push(node),
                 Node::DisplayName(node) => output.display_names.push(node),
+                Node::SymbolParts(node) => output.symbol_parts.push(node),
+                Node::ParsedSymbol(node) => output.parsed_symbols.push(node),
             }
         }
 
@@ -413,6 +516,18 @@ impl GleanJSONOutput {
             },
         }));
     }
+    pub fn parsed_symbol(&mut self, id: ScipId, key: ParsedSymbol) {
+        self.parsed_symbols.push(self.owned(IdKey { id, key }));
+    }
+    /// Writes both `scip.SymbolParts` and `scip.PartsSymbol`.
+    pub fn symbol_parts(&mut self, symbol_id: ScipId, parts_id: ScipId) {
+        self.symbol_parts.push(self.owned(Key {
+            key: SymbolParts {
+                symbol: symbol_id,
+                parts: parts_id,
+            },
+        }));
+    }
     pub fn file_lines(
         &mut self,
         file_id: ScipId,
@@ -452,6 +567,8 @@ impl GleanJSONOutput {
             + self.display_names.len()
             + self.display_name_symbols.len()
             + self.file_lines.len()
+            + self.parsed_symbols.len()
+            + self.symbol_parts.len()
     }
 
     /// Split this `GleanJSONOutput` value into a vec of smaller GleanJSONOutput
@@ -489,6 +606,8 @@ impl GleanJSONOutput {
             display_names,
             display_name_symbols,
             file_lines,
+            parsed_symbols,
+            symbol_parts,
         } = self;
 
         // Lookup tables, inline to avoid annoying lifetime specifiers
@@ -516,6 +635,10 @@ impl GleanJSONOutput {
             .iter()
             .map(|x| (x.fact.id, x))
             .collect::<HashMap<_, _>>();
+        let parsed_symbols = parsed_symbols
+            .iter()
+            .map(|x| (x.fact.id, x))
+            .collect::<HashMap<_, _>>();
 
         let mut source_nodes: Vec<Node> = Vec::with_capacity(
             symbol_names.len()
@@ -531,7 +654,8 @@ impl GleanJSONOutput {
                 + symbol_documentation.len()
                 + symbol_signatures.len()
                 + file_lines.len()
-                + display_name_symbols.len(),
+                + display_name_symbols.len()
+                + symbol_parts.len(),
         );
         source_nodes.extend(symbol_names.into_iter().map(Node::SymbolName));
         source_nodes.extend(is_implementation.into_iter().map(Node::IsImplementation));
@@ -555,6 +679,7 @@ impl GleanJSONOutput {
                 .into_iter()
                 .map(Node::DisplayNameSymbol),
         );
+        source_nodes.extend(symbol_parts.into_iter().map(Node::SymbolParts));
 
         let mut shards: Vec<Self> = Vec::new();
 
@@ -666,7 +791,14 @@ impl GleanJSONOutput {
                             to_visit.push(Node::Symbol(symbol.clone()));
                             to_visit.push(Node::DisplayName(display_name.clone()));
                         }
+                        Node::SymbolParts(symbol_parts) => {
+                            let symbol = *symbols.get(&symbol_parts.fact.key.symbol).unwrap();
+                            let parts = *parsed_symbols.get(&symbol_parts.fact.key.parts).unwrap();
+                            to_visit.push(Node::Symbol(symbol.clone()));
+                            to_visit.push(Node::ParsedSymbol(parts.clone()));
+                        }
                         // sink nodes:
+                        Node::ParsedSymbol(_) => {}
                         Node::LocalName(_) => {}
                         Node::Symbol(_) => {}
                         Node::Documentation(_) => {}
@@ -822,6 +954,9 @@ impl GleanJSONOutput {
             &self.display_name_symbols,
             batches,
         )?;
+        sub(&mut w, "scip.ParsedSymbol", &self.parsed_symbols, batches)?;
+        sub(&mut w, "scip.SymbolParts", &self.symbol_parts, batches)?;
+        sub(&mut w, "scip.PartsSymbol", &self.symbol_parts, batches)?;
         w.write_all(b"]\n")?;
 
         // A buffered writer would otherwise flush on drop, which discards the

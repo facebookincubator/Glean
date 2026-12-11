@@ -38,6 +38,7 @@ use crate::decode_scip_range;
 use crate::lsif::LanguageId;
 use crate::lsif::SymbolKind;
 use crate::output::GleanJSONOutput;
+use crate::output::ParsedSymbol;
 #[cfg(not(feature = "facebook"))]
 use crate::proto::scip::Document;
 #[cfg(not(feature = "facebook"))]
@@ -88,6 +89,9 @@ pub struct Env {
     /// ownership unit named after the document's qualified filepath, and
     /// all other facts to `NO_DOCUMENT_UNIT`.
     ownership: bool,
+    /// Whether to write the parts of each global symbol
+    /// (`scip.ParsedSymbol`, `scip.SymbolParts` and `scip.PartsSymbol`).
+    symbol_parts: bool,
 }
 
 /// Ownership unit of the facts that come from no SCIP document, such as
@@ -365,7 +369,7 @@ fn trim_ascii(bytes: &[u8]) -> &[u8] {
 }
 
 impl Env {
-    pub fn new(ownership: bool) -> Self {
+    pub fn new(ownership: bool, symbol_parts: bool) -> Self {
         let mut env = Self {
             unique: 1,
             fact_id: HashMap::new(),
@@ -373,6 +377,7 @@ impl Env {
             kind_overrides: HashMap::new(),
             go_line_directive_maps: HashMap::new(),
             ownership,
+            symbol_parts,
         };
         env.out.set_unit(env.no_document_unit());
         env
@@ -716,7 +721,7 @@ impl Env {
 
             let local_name = descriptors
                 .last()
-                .map(|d| d.name.to_owned().into_boxed_str())
+                .map(|d| short_name(d).into_boxed_str())
                 .unwrap_or_else(|| "".to_owned().into_boxed_str());
             let (name_id, seen_name) =
                 self.get_or_set_fact(StringPredicate::LocalName, local_name.clone());
@@ -739,6 +744,7 @@ impl Env {
                     self.out.symbol_kind(symbol_id, kind);
                 }
             }
+            self.symbol_parts_facts(symbol_id, &info.symbol);
         }
 
         // Reuse decode_scip_info for metadata (docs, display name, relationships).
@@ -959,7 +965,7 @@ impl Env {
         // Use the last descriptor's name for the local name
         let local_name = descriptors
             .last()
-            .map(|d| d.name.to_owned().into_boxed_str())
+            .map(|d| short_name(d).into_boxed_str())
             .unwrap_or_else(|| "".to_owned().into_boxed_str());
 
         let (name_id, seen_name) =
@@ -969,6 +975,7 @@ impl Env {
         }
         if !seen_symbol {
             self.out.symbol_name(symbol_id, name_id);
+            self.symbol_parts_facts(symbol_id, &scip_symbol);
         }
 
         // Prefer SymbolInformation.kind when set; fall back to the
@@ -981,6 +988,24 @@ impl Env {
             if kind != SymbolKind::SkUnknown {
                 self.out.symbol_kind(symbol_id, kind);
             }
+        }
+    }
+
+    /// With `symbol_parts`, writes the parts of a global symbol seen for the
+    /// first time. A symbol without descriptors, such as a raw Swift USR, is
+    /// not a valid global symbol and has no parts.
+    fn symbol_parts_facts(&mut self, symbol_id: ScipId, scip_symbol: &str) {
+        if self.symbol_parts
+            && let ScipSymbol::Global {
+                scheme,
+                package,
+                descriptors,
+            } = parse_scip_symbol(scip_symbol)
+            && let Some(parts) = ParsedSymbol::new(scheme, package, descriptors)
+        {
+            let parts_id = self.next_id();
+            self.out.parsed_symbol(parts_id, parts);
+            self.out.symbol_parts(symbol_id, parts_id);
         }
     }
 }
@@ -1024,6 +1049,30 @@ fn glean_symbol_role(role: ScipSymbolRole) -> Option<SymbolRole> {
         ScipSymbolRole::Generated => Some(SymbolRole::Generated),
         ScipSymbolRole::Test => Some(SymbolRole::Test),
         ScipSymbolRole::ForwardDefinition => Some(SymbolRole::ForwardDefinition),
+    }
+}
+
+/// `scip.DescriptorSuffix` in scip.angle, which lists scip.proto's
+/// `Descriptor.Suffix` in proto order. Glean JSON encodes an enum value as its
+/// position, so the discriminants must follow the Angle order.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub enum DescriptorSuffix {
+    Namespace = 1,
+    Type = 2,
+    Term = 3,
+    Method = 4,
+    TypeParameter = 5,
+    Parameter = 6,
+    Meta = 7,
+    Macro = 9,
+}
+
+/// The `scip.SymbolName` of a global symbol whose last descriptor is
+/// `descriptor`: its name, with the `!` suffix for a macro ("println!").
+fn short_name(descriptor: &Descriptor) -> String {
+    match descriptor.kind {
+        DescriptorKind::Macro => format!("{}!", descriptor.name),
+        _ => descriptor.name.clone(),
     }
 }
 
@@ -1076,7 +1125,7 @@ fn symbol_range_hint(symbol: &str) -> Option<String> {
             .rev()
             .find_map(|descriptor| match descriptor.kind {
                 DescriptorKind::Namespace | DescriptorKind::Meta => None,
-                _ => Some(descriptor.name),
+                _ => Some(short_name(&descriptor)),
             })
             .filter(|name| !name.is_empty() && name != "_"),
     }
@@ -1237,7 +1286,7 @@ mod tests {
 
     #[test]
     fn test_file_language_of_perl() {
-        let env = Env::new(false);
+        let env = Env::new(false, false);
         assert!(
             matches!(
                 env.file_language_of("lib/Foo/Bar.pm"),
@@ -1260,7 +1309,7 @@ mod tests {
 
     #[test]
     fn test_file_language_of_perl_adjacent_extensions_unmapped() {
-        let env = Env::new(false);
+        let env = Env::new(false, false);
         assert!(
             env.file_language_of("t/basic.t").is_none(),
             "`.t` is not Perl-specific"
@@ -1277,7 +1326,7 @@ mod tests {
 
     #[test]
     fn test_file_language_of_unaffected_by_perl_arm() {
-        let env = Env::new(false);
+        let env = Env::new(false, false);
         assert!(matches!(
             env.file_language_of("main.rs"),
             Some(LanguageId::Rust)
