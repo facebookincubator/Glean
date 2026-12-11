@@ -250,6 +250,109 @@ predicate SymbolName:
     name: LocalName
   }
 
+################################################################
+# Parsed symbols
+#
+# The parts of a global `Symbol` string, mirroring scip.proto's `Symbol`,
+# `Package` and `Descriptor` messages. scip_to_glean writes them only when run
+# with `--symbol-parts`, and only for global symbols with at least one
+# descriptor; local symbols get none.
+################################################################
+
+# scip.proto:Descriptor.Suffix, in proto order, so a value's position is its
+# proto number. The deprecated alias `Package` (= `Namespace`) is left out.
+type DescriptorSuffix = enum {
+  UnspecifiedSuffix |
+  Namespace |
+  Type |
+  Term |
+  Method |
+  TypeParameter |
+  Parameter |
+  Meta |
+  Local |
+  Macro
+}
+
+# scip.proto:Descriptor. `name` is unescaped and has no suffix: a macro
+# `println!` has name "println". `disambiguator` is "" unless the symbol has
+# one, e.g. "+1" for the method descriptor "run(+1).".
+type Descriptor =
+  {
+    name: LocalName,
+    disambiguator: IStr,
+    suffix: DescriptorSuffix,
+  }
+
+# An interned string.
+predicate IStr: string
+
+# scip.proto:Package. An empty field (written "." in the symbol) is "".
+predicate Package:
+  {
+    manager: IStr,
+    name: IStr,
+    version: IStr,
+  }
+
+# A symbol's descriptors as a chain: the last descriptor, and the descriptors
+# before it. For "... `util`/Reader#close()." the chain is
+# close() <- Reader# <- util/. Symbols that share a prefix share its facts.
+predicate Descriptors:
+  {
+    enclosing: maybe Descriptors,
+    descriptor: Descriptor,
+  }
+
+# scip.proto:Symbol for a global symbol. Two spellings of the same parts, such
+# as "`util`/" and "util/", give the same fact. `packageInfo` is scip.proto's
+# `package`, which is a Java keyword and so cannot name a generated Java field.
+predicate ParsedSymbol:
+  {
+    scheme: IStr,
+    packageInfo: Package,
+    descriptors: Descriptors,
+  }
+
+# The parts of a symbol.
+predicate SymbolParts:
+  {
+    symbol: Symbol,
+    parts: ParsedSymbol,
+  }
+
+# The same pairs as `SymbolParts`, keyed by parts. scip_to_glean writes both.
+predicate PartsSymbol:
+  {
+    parts: ParsedSymbol,
+    symbol: Symbol,
+  }
+
+# The symbol named by all but the last descriptor of `symbol`, e.g. the class
+# of a method. No fact if that symbol is not in the database.
+#
+# Each step looks up facts already found, so that Glean does not scan
+# `SymbolParts` once per `Descriptors` fact.
+predicate SymbolParent:
+  {
+    symbol: Symbol,
+    parent: Symbol,
+  }
+  { S, P } where
+    scip.SymbolParts { symbol = S, parts = Parts };
+    scip.ParsedSymbol {
+      scheme = Scheme,
+      packageInfo = Package,
+      descriptors = Descriptors,
+    } = Parts;
+    scip.Descriptors { enclosing = { just = Enclosing } } = Descriptors;
+    Parent = scip.ParsedSymbol {
+      scheme = Scheme,
+      packageInfo = Package,
+      descriptors = Enclosing,
+    };
+    scip.PartsSymbol { parts = Parent, symbol = P }
+
 # Symbol relationships
 
 predicate IsImplementation:
