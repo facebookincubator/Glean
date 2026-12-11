@@ -224,8 +224,11 @@ impl GoLineDirectiveMap {
         line_starts
     }
 
-    fn remap_range(&self, range: GleanRange, symbol_hint: Option<&str>) -> GleanRange {
-        let Some(segment) = self.choose_segment(range.line_begin, symbol_hint) else {
+    /// Maps the virtual lines of `range` to physical lines. `symbol` is the
+    /// SCIP symbol of the occurrence, used to choose between directive blocks
+    /// that both contain the virtual line.
+    fn remap_range(&self, range: GleanRange, symbol: &str) -> GleanRange {
+        let Some(segment) = self.choose_segment(range.line_begin, symbol) else {
             return range;
         };
         let Some(line_begin) = segment.physical_line_for(range.line_begin) else {
@@ -242,11 +245,7 @@ impl GoLineDirectiveMap {
         }
     }
 
-    fn choose_segment(
-        &self,
-        virtual_line: u64,
-        symbol_hint: Option<&str>,
-    ) -> Option<GoLineDirectiveSegment> {
+    fn choose_segment(&self, virtual_line: u64, symbol: &str) -> Option<GoLineDirectiveSegment> {
         let candidates: Vec<_> = self
             .segments
             .iter()
@@ -257,11 +256,11 @@ impl GoLineDirectiveMap {
         match candidates.as_slice() {
             [] => None,
             [segment] => Some(*segment),
-            _ => symbol_hint.and_then(|hint| {
+            _ => symbol_range_hint(symbol).and_then(|hint| {
                 candidates.into_iter().find(|segment| {
                     segment
                         .physical_line_for(virtual_line)
-                        .is_some_and(|line| self.physical_line_contains(line, hint))
+                        .is_some_and(|line| self.physical_line_contains(line, &hint))
                 })
             }),
         }
@@ -812,16 +811,13 @@ impl Env {
         occ: Occurrence,
     ) -> Result<()> {
         let symbol = parse_scip_symbol(&occ.symbol);
-        let symbol_hint = symbol_range_hint(&symbol);
 
         // Prefer the typed range (single_line_range / multi_line_range), falling
         // back to the deprecated flat `range`; both are normalized to the [i32]
         // shape decode_scip_range understands. An indexer that sets only the typed
         // range leaves `range` empty, which used to make the `.unwrap()` here panic.
         let occ_range = occurrence_range(&occ);
-        let Some(range) =
-            self.decode_range_for_file(file_id, &occ_range, symbol_hint.as_deref())?
-        else {
+        let Some(range) = self.decode_range_for_file(file_id, &occ_range, &occ.symbol)? else {
             // Neither a flat `range` nor a typed range: skip this occurrence rather
             // than aborting the whole index.
             return Ok(());
@@ -830,7 +826,7 @@ impl Env {
         self.out.file_range(file_range_id, file_id, range);
         let occ_enclosing_range = occurrence_enclosing_range(&occ);
         let enclosing_range =
-            self.decode_range_for_file(file_id, &occ_enclosing_range, symbol_hint.as_deref())?;
+            self.decode_range_for_file(file_id, &occ_enclosing_range, &occ.symbol)?;
         match enclosing_range {
             None => {}
             Some(enclosing_range) => {
@@ -872,7 +868,7 @@ impl Env {
         &self,
         file_id: ScipId,
         range: &[i32],
-        symbol_hint: Option<&str>,
+        symbol: &str,
     ) -> Result<Option<GleanRange>> {
         let Some(range) = decode_scip_range(range)? else {
             return Ok(None);
@@ -881,7 +877,7 @@ impl Env {
         Ok(Some(
             self.go_line_directive_maps
                 .get(&file_id)
-                .map_or(range.clone(), |map| map.remap_range(range, symbol_hint)),
+                .map_or(range.clone(), |map| map.remap_range(range, symbol)),
         ))
     }
 
@@ -1068,18 +1064,21 @@ fn qualify_scip_symbol(symbol: &str, filepath: &str) -> Box<str> {
     }
 }
 
-fn symbol_range_hint(symbol: &ScipSymbol) -> Option<String> {
-    match symbol {
+/// The text that a Go line-directive block must contain on the occurrence's
+/// line to be chosen: the name of the symbol's last descriptor that is not a
+/// package or meta descriptor, e.g. "Parse" for "... `pkg`/Parser#Parse().".
+/// Parses `symbol`, so it is called only when two blocks compete.
+fn symbol_range_hint(symbol: &str) -> Option<String> {
+    match parse_scip_symbol(symbol) {
         ScipSymbol::Local { .. } => None,
         ScipSymbol::Global { descriptors, .. } => descriptors
-            .iter()
+            .into_iter()
             .rev()
-            .find_map(|descriptor| match &descriptor.kind {
+            .find_map(|descriptor| match descriptor.kind {
                 DescriptorKind::Namespace | DescriptorKind::Meta => None,
-                _ => Some(descriptor.name.as_str()),
+                _ => Some(descriptor.name),
             })
-            .filter(|name| !name.is_empty() && *name != "_")
-            .map(str::to_owned),
+            .filter(|name| !name.is_empty() && name != "_"),
     }
 }
 
