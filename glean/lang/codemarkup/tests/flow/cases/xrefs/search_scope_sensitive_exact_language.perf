@@ -1,13 +1,12 @@
 {
   "@generated": null,
   "facts_searched": {
-    "flow.Module.3": 6,
-    "flow.ModuleNameLowerCase.3": 12,
-    "flow.SearchDeclarationByLowerCaseName.3": 92,
-    "flow.SearchMemberDeclarationByLowerCaseName.3": 24,
-    "flow.SearchMemberDeclarationByName.3": 1,
-    "flow.SearchModuleByLowerCaseName.3": 24,
-    "flow.SearchTypeDeclarationByLowerCaseName.3": 28,
+    "flow.Module.3": 5,
+    "flow.ModuleNameLowerCase.3": 11,
+    "flow.SearchDeclarationByLowerCaseName.3": 69,
+    "flow.SearchMemberDeclarationByLowerCaseName.3": 15,
+    "flow.SearchModuleByLowerCaseName.3": 15,
+    "flow.SearchTypeDeclarationByLowerCaseName.3": 21,
     "flow.StringToFileModule.3": 4
   },
   "full_scans": [ "flow.ModuleNameLowerCase.3", "src.File.1" ]

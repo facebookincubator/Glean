@@ -6,6 +6,5 @@
       "module": { "key": { "string_": "cjs_exports" } }
     }
   },
-  { "key": { "name": "misc.js", "module": { "key": { "lib": "misc.js" } } } },
   { "key": { "name": "react", "module": { "key": { "string_": "react" } } } }
 ]
