@@ -19,7 +19,6 @@ import org.jetbrains.kotlin.descriptors.annotations.Annotations
 import org.jetbrains.kotlin.descriptors.buildPossiblyInnerType
 import org.jetbrains.kotlin.descriptors.containingPackage
 import org.jetbrains.kotlin.descriptors.impl.PackageFragmentDescriptorImpl
-import org.jetbrains.kotlin.js.descriptorUtils.getKotlinTypeFqName
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.psi.KtClass
 import org.jetbrains.kotlin.types.KotlinType
@@ -141,7 +140,7 @@ fun KotlinType.path(): PathPredicate {
       return this.upperIfFlexible().path()
     }
 
-    val fqNameMaybeNullable = this.getKotlinTypeFqName(false)
+    val fqNameMaybeNullable = this.kotlinTypeFqName()
     val fqName =
         if (this.isMarkedNullable) fqNameMaybeNullable.substringBefore("?") else fqNameMaybeNullable
     val possiblyInnerType = this.buildPossiblyInnerType() ?: return fqName.path()

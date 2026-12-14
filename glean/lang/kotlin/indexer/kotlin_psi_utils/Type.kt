@@ -10,7 +10,6 @@ package glean.lang.kotlin.indexer.kotlin_psi_utils
 
 import glean.lang.kotlin.predicates.KotlinTypePredicate
 import glean.lang.kotlin.predicates.TypeArgPredicate
-import org.jetbrains.kotlin.backend.jvm.ir.psiElement
 import org.jetbrains.kotlin.resolve.BindingContext
 import org.jetbrains.kotlin.types.KotlinType
 import org.jetbrains.kotlin.types.typeUtil.TypeNullability

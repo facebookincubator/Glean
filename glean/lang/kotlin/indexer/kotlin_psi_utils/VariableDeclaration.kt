@@ -9,7 +9,6 @@
 package glean.lang.kotlin.indexer.kotlin_psi_utils
 
 import glean.lang.kotlin.predicates.VariableDeclarationPredicate
-import org.jetbrains.kotlin.backend.jvm.ir.psiElement
 import org.jetbrains.kotlin.descriptors.ParameterDescriptor
 import org.jetbrains.kotlin.resolve.BindingContext
 
