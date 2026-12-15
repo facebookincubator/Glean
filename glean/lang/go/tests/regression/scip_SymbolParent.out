@@ -1,0 +1,33 @@
+[
+  "@generated",
+  {
+    "key": {
+      "tuplefield0": "scip-go gomod . glean `glean/lang/go/tests/regression/lib1`/Foo1().",
+      "tuplefield1": "scip-go gomod . glean `glean/lang/go/tests/regression/lib1`/"
+    }
+  },
+  {
+    "key": {
+      "tuplefield0": "scip-go gomod . glean `glean/lang/go/tests/regression/lib1`/TestFoo1().",
+      "tuplefield1": "scip-go gomod . glean `glean/lang/go/tests/regression/lib1`/"
+    }
+  },
+  {
+    "key": {
+      "tuplefield0": "scip-go gomod . glean `glean/lang/go/tests/regression/lib2`/Foo2().",
+      "tuplefield1": "scip-go gomod . glean `glean/lang/go/tests/regression/lib2`/"
+    }
+  },
+  {
+    "key": {
+      "tuplefield0": "scip-go gomod . glean `glean/lang/go/tests/regression/lib2`/TestFoo2().",
+      "tuplefield1": "scip-go gomod . glean `glean/lang/go/tests/regression/lib2`/"
+    }
+  },
+  {
+    "key": {
+      "tuplefield0": "scip-go gomod . glean testing/T#",
+      "tuplefield1": "scip-go gomod . glean testing/"
+    }
+  }
+]

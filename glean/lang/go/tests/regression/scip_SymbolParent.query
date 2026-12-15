@@ -1,0 +1,3 @@
+query: "{ S, P } where scip.SymbolParent { scip.Symbol S, scip.Symbol P }"
+perf: True
+transform: [gensort, []]

@@ -1,0 +1,312 @@
+[
+  "@generated",
+  {
+    "key": {
+      "symbol": {
+        "key": "scip-go gomod . glean `glean/lang/go/tests/regression/lib1`/"
+      },
+      "parts": {
+        "key": {
+          "scheme": { "key": "scip-go" },
+          "packageInfo": {
+            "key": {
+              "manager": { "key": "gomod" },
+              "name": { "key": "" },
+              "version": { "key": "glean" }
+            }
+          },
+          "descriptors": {
+            "key": {
+              "descriptor": {
+                "name": { "key": "glean/lang/go/tests/regression/lib1" },
+                "disambiguator": { "key": "" },
+                "suffix": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "symbol": {
+        "key": "scip-go gomod . glean `glean/lang/go/tests/regression/lib1`/Foo1()."
+      },
+      "parts": {
+        "key": {
+          "scheme": { "key": "scip-go" },
+          "packageInfo": {
+            "key": {
+              "manager": { "key": "gomod" },
+              "name": { "key": "" },
+              "version": { "key": "glean" }
+            }
+          },
+          "descriptors": {
+            "key": {
+              "enclosing": {
+                "key": {
+                  "descriptor": {
+                    "name": { "key": "glean/lang/go/tests/regression/lib1" },
+                    "disambiguator": { "key": "" },
+                    "suffix": 1
+                  }
+                }
+              },
+              "descriptor": {
+                "name": { "key": "Foo1" },
+                "disambiguator": { "key": "" },
+                "suffix": 4
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "symbol": {
+        "key": "scip-go gomod . glean `glean/lang/go/tests/regression/lib1`/TestFoo1()."
+      },
+      "parts": {
+        "key": {
+          "scheme": { "key": "scip-go" },
+          "packageInfo": {
+            "key": {
+              "manager": { "key": "gomod" },
+              "name": { "key": "" },
+              "version": { "key": "glean" }
+            }
+          },
+          "descriptors": {
+            "key": {
+              "enclosing": {
+                "key": {
+                  "descriptor": {
+                    "name": { "key": "glean/lang/go/tests/regression/lib1" },
+                    "disambiguator": { "key": "" },
+                    "suffix": 1
+                  }
+                }
+              },
+              "descriptor": {
+                "name": { "key": "TestFoo1" },
+                "disambiguator": { "key": "" },
+                "suffix": 4
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "symbol": {
+        "key": "scip-go gomod . glean `glean/lang/go/tests/regression/lib2`/"
+      },
+      "parts": {
+        "key": {
+          "scheme": { "key": "scip-go" },
+          "packageInfo": {
+            "key": {
+              "manager": { "key": "gomod" },
+              "name": { "key": "" },
+              "version": { "key": "glean" }
+            }
+          },
+          "descriptors": {
+            "key": {
+              "descriptor": {
+                "name": { "key": "glean/lang/go/tests/regression/lib2" },
+                "disambiguator": { "key": "" },
+                "suffix": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "symbol": {
+        "key": "scip-go gomod . glean `glean/lang/go/tests/regression/lib2`/Foo2()."
+      },
+      "parts": {
+        "key": {
+          "scheme": { "key": "scip-go" },
+          "packageInfo": {
+            "key": {
+              "manager": { "key": "gomod" },
+              "name": { "key": "" },
+              "version": { "key": "glean" }
+            }
+          },
+          "descriptors": {
+            "key": {
+              "enclosing": {
+                "key": {
+                  "descriptor": {
+                    "name": { "key": "glean/lang/go/tests/regression/lib2" },
+                    "disambiguator": { "key": "" },
+                    "suffix": 1
+                  }
+                }
+              },
+              "descriptor": {
+                "name": { "key": "Foo2" },
+                "disambiguator": { "key": "" },
+                "suffix": 4
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "symbol": {
+        "key": "scip-go gomod . glean `glean/lang/go/tests/regression/lib2`/TestFoo2()."
+      },
+      "parts": {
+        "key": {
+          "scheme": { "key": "scip-go" },
+          "packageInfo": {
+            "key": {
+              "manager": { "key": "gomod" },
+              "name": { "key": "" },
+              "version": { "key": "glean" }
+            }
+          },
+          "descriptors": {
+            "key": {
+              "enclosing": {
+                "key": {
+                  "descriptor": {
+                    "name": { "key": "glean/lang/go/tests/regression/lib2" },
+                    "disambiguator": { "key": "" },
+                    "suffix": 1
+                  }
+                }
+              },
+              "descriptor": {
+                "name": { "key": "TestFoo2" },
+                "disambiguator": { "key": "" },
+                "suffix": 4
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "symbol": { "key": "scip-go gomod . glean testing/" },
+      "parts": {
+        "key": {
+          "scheme": { "key": "scip-go" },
+          "packageInfo": {
+            "key": {
+              "manager": { "key": "gomod" },
+              "name": { "key": "" },
+              "version": { "key": "glean" }
+            }
+          },
+          "descriptors": {
+            "key": {
+              "descriptor": {
+                "name": { "key": "testing" },
+                "disambiguator": { "key": "" },
+                "suffix": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "symbol": { "key": "scip-go gomod . glean testing/T#" },
+      "parts": {
+        "key": {
+          "scheme": { "key": "scip-go" },
+          "packageInfo": {
+            "key": {
+              "manager": { "key": "gomod" },
+              "name": { "key": "" },
+              "version": { "key": "glean" }
+            }
+          },
+          "descriptors": {
+            "key": {
+              "enclosing": {
+                "key": {
+                  "descriptor": {
+                    "name": { "key": "testing" },
+                    "disambiguator": { "key": "" },
+                    "suffix": 1
+                  }
+                }
+              },
+              "descriptor": {
+                "name": { "key": "T" },
+                "disambiguator": { "key": "" },
+                "suffix": 2
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "symbol": { "key": "scip-go gomod . glean testing/common#Errorf()." },
+      "parts": {
+        "key": {
+          "scheme": { "key": "scip-go" },
+          "packageInfo": {
+            "key": {
+              "manager": { "key": "gomod" },
+              "name": { "key": "" },
+              "version": { "key": "glean" }
+            }
+          },
+          "descriptors": {
+            "key": {
+              "enclosing": {
+                "key": {
+                  "enclosing": {
+                    "key": {
+                      "descriptor": {
+                        "name": { "key": "testing" },
+                        "disambiguator": { "key": "" },
+                        "suffix": 1
+                      }
+                    }
+                  },
+                  "descriptor": {
+                    "name": { "key": "common" },
+                    "disambiguator": { "key": "" },
+                    "suffix": 2
+                  }
+                }
+              },
+              "descriptor": {
+                "name": { "key": "Errorf" },
+                "disambiguator": { "key": "" },
+                "suffix": 4
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+]
