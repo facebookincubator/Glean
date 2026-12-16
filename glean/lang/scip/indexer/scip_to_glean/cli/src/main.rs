@@ -34,9 +34,11 @@ use proto::scip::Index;
 use proto_rust::scip::Index;
 
 use crate::angle::Env;
+use crate::excluded_paths::ExcludedPaths;
 use crate::lsif::LanguageId;
 
 mod angle;
+mod excluded_paths;
 mod lsif;
 mod output;
 
@@ -75,6 +77,12 @@ struct BuildJsonArgs {
         help = "Root directory for source files. When set, enables src.FileLines emission by reading files from disk at <source-root>/<relative-path>"
     )]
     source_root: Option<PathBuf>,
+
+    #[arg(
+        long,
+        help = "JSON array of repository-relative source path prefixes to exclude before decoding documents"
+    )]
+    exclude_path_prefixes: Option<PathBuf>,
 
     #[arg(
         long,
@@ -136,13 +144,20 @@ fn decode_scip_data(
         env.decode_scip_metadata(metadata);
     }
 
+    let documents = env.drop_excluded_documents(
+        scip_index.documents,
+        default_language,
+        infer_language,
+        path_prefix,
+        strip_prefix,
+    );
+
     // Pre-pass: register every document's `SymbolInformation.kind` overrides
     // before any document is decoded. Without this, an occurrence in document
     // B referencing a symbol whose kind lives in document A would fall back to
     // the descriptor-derived kind, which conflicts with the authoritative kind
     // emitted when document A is processed — yielding two contradictory
     // `scip.SymbolKind` facts for the same symbol.
-    let documents = scip_index.documents;
     for doc in &documents {
         env.register_kind_overrides_for_doc(
             default_language,
@@ -224,7 +239,11 @@ fn build_json(args: BuildJsonArgs) -> Result<()> {
         .as_ref()
         .and_then(|s| LanguageId::new(s).known());
 
-    let mut env = Env::new(args.ownership, args.symbol_parts);
+    let excluded_paths = match &args.exclude_path_prefixes {
+        Some(path) => ExcludedPaths::read(path)?,
+        None => ExcludedPaths::default(),
+    };
+    let mut env = Env::new(args.ownership, args.symbol_parts, excluded_paths);
     for input in &args.input {
         decode_scip_data(
             &mut env,
@@ -386,6 +405,7 @@ mod tests {
             root_prefix: None,
             strip_prefix: None,
             source_root: None,
+            exclude_path_prefixes: None,
             shard: None,
             ownership: false,
             symbol_parts: false,
@@ -415,6 +435,98 @@ mod tests {
     }
 
     #[test]
+    fn rejects_invalid_exclusion_prefixes() {
+        let file = NamedTempFile::new().expect("prefixes");
+        for contents in [
+            r#"[""]"#,
+            r#"["."]"#,
+            r#"["tent/.."]"#,
+            r#"["/tent"]"#,
+            r#"["../tent"]"#,
+            r#"["tent\\hidden"]"#,
+            r#"{"roots": []}"#,
+        ] {
+            std::fs::write(file.path(), contents).expect("prefixes fixture");
+            assert!(ExcludedPaths::read(file.path()).is_err(), "{contents}");
+        }
+    }
+
+    #[test]
+    fn excludes_only_matching_file_facts() {
+        let mut index = Index::new();
+        for path in [
+            "../tented/excluded.ts",
+            "../tented-neighbour/public.ts",
+            "/../tented/legacy.ts",
+            r"../tented/legacy\name.ts",
+        ] {
+            let mut doc = Document::new();
+            doc.language = "typescript".into();
+            doc.relative_path = path.into();
+            index.documents.push(doc);
+        }
+        let mut input = NamedTempFile::new().expect("input");
+        let output = NamedTempFile::new().expect("output");
+        write_scip_index_full(&mut input, index);
+        let convert = |exclusions: Option<&Path>| {
+            let mut args = build_args(input.path().into(), output.path().into());
+            args.root_prefix = Some("xplat/project/".into());
+            args.exclude_path_prefixes = exclusions.map(Path::to_path_buf);
+            build_json(args).expect("convert fixture");
+            let json = std::fs::read_to_string(output.path()).expect("read facts");
+            find_predicate_facts(&json, "src.File.1").expect("file facts")
+        };
+        let has_file = |facts: &serde_json::Value, path: &str| {
+            facts
+                .as_array()
+                .expect("file facts array")
+                .iter()
+                .any(|fact| fact["key"] == path)
+        };
+
+        let unfiltered = convert(None);
+        assert!(has_file(&unfiltered, "xplat/tented/excluded.ts"));
+        assert!(has_file(&unfiltered, "xplat/tented/legacy.ts"));
+        assert!(has_file(&unfiltered, r"xplat/tented/legacy\name.ts"));
+        let prefixes = NamedTempFile::new().expect("prefixes");
+        std::fs::write(prefixes.path(), r#"["xplat/tented"]"#).expect("prefixes fixture");
+        let filtered = convert(Some(prefixes.path()));
+        assert!(!has_file(&filtered, "xplat/tented/excluded.ts"));
+        assert!(!has_file(&filtered, "xplat/tented/legacy.ts"));
+        assert!(!has_file(&filtered, r"xplat/tented/legacy\name.ts"));
+        assert!(has_file(&filtered, "xplat/tented-neighbour/public.ts"));
+    }
+
+    #[test]
+    fn excludes_file_with_leading_dot() {
+        let path = "./tented/source.rs";
+        let mut doc = Document::new();
+        doc.language = "rust".into();
+        doc.relative_path = path.into();
+        let mut index = Index::new();
+        index.documents.push(doc);
+        let mut input = NamedTempFile::new().expect("input");
+        let output = NamedTempFile::new().expect("output");
+        write_scip_index_full(&mut input, index);
+        let args = || build_args(input.path().into(), output.path().into());
+
+        build_json(args()).expect("convert without exclusions");
+        let json = std::fs::read_to_string(output.path()).expect("read facts");
+        assert_eq!(
+            find_predicate_facts(&json, "src.File.1").expect("file facts")[0]["key"],
+            path
+        );
+
+        let prefixes = NamedTempFile::new().expect("prefixes");
+        std::fs::write(prefixes.path(), r#"["tented"]"#).expect("prefixes fixture");
+        let mut filtered_args = args();
+        filtered_args.exclude_path_prefixes = Some(prefixes.path().into());
+        build_json(filtered_args).expect("convert with exclusions");
+        let json = std::fs::read_to_string(output.path()).expect("read facts");
+        assert!(find_predicate_facts(&json, "src.File.1").is_none());
+    }
+
+    #[test]
     fn test_write_blank_scip() {
         let scip_file = NamedTempFile::new().expect("unable to create temp file");
         let output_json = NamedTempFile::new().expect("unable to create temp file");
@@ -427,6 +539,7 @@ mod tests {
             root_prefix: None,
             strip_prefix: None,
             source_root: None,
+            exclude_path_prefixes: None,
             shard: None,
             ownership: false,
             symbol_parts: false,
@@ -453,6 +566,7 @@ mod tests {
             root_prefix: None,
             strip_prefix: None,
             source_root: None,
+            exclude_path_prefixes: None,
             shard: Some(100),
             ownership: false,
             symbol_parts: false,
@@ -656,6 +770,7 @@ mod tests {
             root_prefix: None,
             strip_prefix: None,
             source_root: None,
+            exclude_path_prefixes: None,
             shard: None,
             ownership: false,
             symbol_parts: false,
@@ -707,6 +822,7 @@ mod tests {
             root_prefix: None,
             strip_prefix: None,
             source_root: Some(source_dir.path().to_path_buf()),
+            exclude_path_prefixes: None,
             shard: None,
             ownership: false,
             symbol_parts: false,
@@ -752,6 +868,7 @@ mod tests {
             root_prefix: None,
             strip_prefix: None,
             source_root: None,
+            exclude_path_prefixes: None,
             shard: None,
             ownership: false,
             symbol_parts: false,
@@ -906,6 +1023,7 @@ mod tests {
             root_prefix: None,
             strip_prefix: None,
             source_root: None,
+            exclude_path_prefixes: None,
             shard: None,
             ownership: false,
             symbol_parts: false,
@@ -965,6 +1083,7 @@ mod tests {
             root_prefix: None,
             strip_prefix: None,
             source_root: None,
+            exclude_path_prefixes: None,
             shard: None,
             ownership: false,
             symbol_parts: false,
@@ -1016,6 +1135,7 @@ mod tests {
             root_prefix: None,
             strip_prefix: None,
             source_root: None,
+            exclude_path_prefixes: None,
             shard: None,
             ownership: false,
             symbol_parts: false,

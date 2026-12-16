@@ -35,6 +35,7 @@ use serde::Serialize;
 use crate::GleanRange;
 use crate::ToolInfo;
 use crate::decode_scip_range;
+use crate::excluded_paths::ExcludedPaths;
 use crate::lsif::LanguageId;
 use crate::lsif::SymbolKind;
 use crate::output::GleanJSONOutput;
@@ -92,6 +93,9 @@ pub struct Env {
     /// Whether to write the parts of each global symbol
     /// (`scip.ParsedSymbol`, `scip.SymbolParts` and `scip.PartsSymbol`).
     symbol_parts: bool,
+    /// Documents whose qualified filepath falls under these prefixes are
+    /// dropped by `drop_excluded_documents`.
+    excluded_paths: ExcludedPaths,
 }
 
 /// Ownership unit of the facts that come from no SCIP document, such as
@@ -369,7 +373,7 @@ fn trim_ascii(bytes: &[u8]) -> &[u8] {
 }
 
 impl Env {
-    pub fn new(ownership: bool, symbol_parts: bool) -> Self {
+    pub fn new(ownership: bool, symbol_parts: bool, excluded_paths: ExcludedPaths) -> Self {
         let mut env = Self {
             unique: 1,
             fact_id: HashMap::new(),
@@ -378,6 +382,7 @@ impl Env {
             go_line_directive_maps: HashMap::new(),
             ownership,
             symbol_parts,
+            excluded_paths,
         };
         env.out.set_unit(env.no_document_unit());
         env
@@ -494,6 +499,28 @@ impl Env {
         }
 
         Some(filepath.into_boxed_str())
+    }
+
+    /// Drops the documents whose qualified filepath is excluded. Call it before
+    /// `register_kind_overrides_for_doc`, so that excluded documents contribute
+    /// neither kind overrides nor facts.
+    pub fn drop_excluded_documents(
+        &self,
+        mut documents: Vec<Document>,
+        default_lang: Option<LanguageId>,
+        infer_language: bool,
+        path_prefix: Option<&str>,
+        strip_prefix: Option<&str>,
+    ) -> Vec<Document> {
+        if self.excluded_paths.is_empty() {
+            return documents;
+        }
+        documents.retain(|doc| {
+            let lang = self.infer_lang_for_doc(default_lang, infer_language, doc);
+            !Self::qualified_filepath_for_doc(lang, path_prefix, strip_prefix, doc)
+                .is_some_and(|path| self.excluded_paths.contains(&path))
+        });
+        documents
     }
 
     /// Pre-pass: register the `SymbolInformation.kind` overrides for a single
@@ -1286,7 +1313,7 @@ mod tests {
 
     #[test]
     fn test_file_language_of_perl() {
-        let env = Env::new(false, false);
+        let env = Env::new(false, false, ExcludedPaths::default());
         assert!(
             matches!(
                 env.file_language_of("lib/Foo/Bar.pm"),
@@ -1309,7 +1336,7 @@ mod tests {
 
     #[test]
     fn test_file_language_of_perl_adjacent_extensions_unmapped() {
-        let env = Env::new(false, false);
+        let env = Env::new(false, false, ExcludedPaths::default());
         assert!(
             env.file_language_of("t/basic.t").is_none(),
             "`.t` is not Perl-specific"
@@ -1326,7 +1353,7 @@ mod tests {
 
     #[test]
     fn test_file_language_of_unaffected_by_perl_arm() {
-        let env = Env::new(false, false);
+        let env = Env::new(false, false, ExcludedPaths::default());
         assert!(matches!(
             env.file_language_of("main.rs"),
             Some(LanguageId::Rust)
