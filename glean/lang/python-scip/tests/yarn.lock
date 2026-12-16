@@ -32,10 +32,10 @@
     "@jridgewell/resolve-uri" "^3.0.3"
     "@jridgewell/sourcemap-codec" "^1.4.10"
 
-"@sourcegraph/scip-python@0.6.6":
-  version "0.6.6"
-  resolved "https://registry.yarnpkg.com/@sourcegraph/scip-python/-/scip-python-0.6.6.tgz#c114c431d9261ea73545a9505b58573919de7af5"
-  integrity sha512-qoKL1Rggg0o5newAFbCFAKlS0AjWxG5MA+mC28BtgxOv0DhO4zdL8u7151FxEppDpXMVvm7+yXSjXotoVH9cMQ==
+"@sourcegraph/scip-python@0.6.8":
+  version "0.6.8"
+  resolved "https://registry.yarnpkg.com/@sourcegraph/scip-python/-/scip-python-0.6.8.tgz#0f158e6e2efec8d44c4393688cbdacb6b316c116"
+  integrity sha512-sSQASCJ022nX6tygIxxK4prCNjWBw/fhXkk8kc60BRdS37ECAFtTU3pGXTf7rOb6JCoc+bhB6EtLnrHR3wZfbw==
   dependencies:
     "@iarna/toml" "^2.2.5"
     command-exists "^1.2.9"
