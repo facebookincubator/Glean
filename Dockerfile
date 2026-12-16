@@ -13,6 +13,7 @@ ADD ./cabal.project /glean-code/
 ADD ./Makefile  /glean-code/
 ADD ./mk /glean-code/mk
 ADD ./glean.cabal.in /glean-code/
+ADD ./build_m4.sh /glean-code/
 ADD ./LICENSE /glean-code/
 ADD ./Setup.hs /glean-code/
 ADD ./install_deps.sh /glean-code/

@@ -78,6 +78,11 @@ We'd love to hear feedback! If you run into problems or have suggestions please 
 
 See [Building Glean](https://glean.software/docs/building).
 
+The Makefile builds GNU M4 1.4.21 on the first run. To build it offline, set
+`M4_SOURCE_ARCHIVE` to the original `m4-1.4.21.tar.gz` release archive. To use
+an existing executable instead, set `M4` to its path (for example,
+`make M4=/opt/m4/bin/m4 glean.cabal`).
+
 ## Docker demo
 
 For demo of the react codebase with hyperlinks powered by glean run

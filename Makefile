@@ -93,6 +93,12 @@ MODE_DIR = $(BUILD_DIR)/$(MODE)
 CODEGEN_DIR = $(MODE_DIR)/codegen
 CXX_DIR = $(MODE_DIR)/cxx
 
+M4_BOOTSTRAP = $(BUILD_DIR)/m4/bin/m4
+ifeq ($(origin M4),undefined)
+M4 = $(M4_BOOTSTRAP)
+M4_BUILD_DEP = $(M4_BOOTSTRAP)
+endif
+
 BYTECODE_GEN= \
 	glean/hs/Glean/RTS/Bytecode/Gen/Instruction.hs \
 	glean/hs/Glean/RTS/Bytecode/Gen/Issue.hs \
@@ -123,12 +129,15 @@ $(BUILD_DIR)/mode: force
 
 # We have to regenerate glean.cabal if the mode (and hence the path to defs.m4)
 # changes even if the actual files are older.
-glean.cabal: glean.cabal.in $(BUILD_DIR)/mode $(CXX_DIR)/defs.m4
-	rm -f $@
-	m4 -E -E -P $(CXX_DIR)/defs.m4 glean.cabal.in \
+glean.cabal: glean.cabal.in $(BUILD_DIR)/mode $(CXX_DIR)/defs.m4 $(M4_BUILD_DEP)
+	set -o pipefail; "$(M4)" -E -E -P $(CXX_DIR)/defs.m4 glean.cabal.in \
 		| sed "/-- Copyright/a \\\n-- @""generated from glean.cabal.in\\n-- DO NO EDIT THIS FILE DIRECTLY" \
-		> $@
-	chmod guo-w $@
+		> "$(MODE_DIR)/glean.cabal.tmp"
+	chmod guo-w "$(MODE_DIR)/glean.cabal.tmp"
+	mv -f "$(MODE_DIR)/glean.cabal.tmp" "$@"
+
+$(M4_BOOTSTRAP): build_m4.sh
+	$(SHELL) ./build_m4.sh "$@"
 
 # we have to copy the generated C++ headers to a designated place for reasons
 glean/schema/cpp/schema.h: gen-schema
