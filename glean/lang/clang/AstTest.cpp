@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -26,6 +27,7 @@
 #include <gflags/gflags.h>
 #include "glean/cpp/glean.h"
 #include "glean/rts/fact.h"
+#include "glean/rts/id.h"
 #include "glean/rts/inventory.h"
 #include "glean/schema/cpp/schema.h"
 
@@ -70,11 +72,15 @@ rts::Inventory makeTestInventory() {
 }
 
 using Identifiers = std::set<std::string>;
+// Each `CxxToSidl` from an enumerator: its C++ name and its SIDL name.
+using EnumeratorLinks = std::set<std::pair<std::string, std::string>>;
 
 struct IndexResult {
   bool parsed = false;
   std::map<rts::Pid, size_t> counts;
   Identifiers thriftIdentifiers;
+  Identifiers sidlNames;
+  EnumeratorLinks enumeratorLinks;
 
   template <typename Predicate>
   size_t count() const {
@@ -87,6 +93,21 @@ void collectFacts(
     const rts::FactSet::Serialized& serialized,
     IndexResult& result) {
   const auto identifierPid = pidFor<Fbthrift::Identifier>();
+  const auto namePid = pidFor<Cxx::Name>();
+  const auto sidlDeclarationPid = pidFor<Cxx::SidlDeclaration>();
+  const auto enumeratorPid = pidFor<Cxx::Enumerator>();
+  const auto cxxToSidlPid = pidFor<Cxx::CxxToSidl>();
+  const auto decodeString = [](const auto key) {
+    binary::Output name;
+    binary::Input(key).demangleUntrustedString(name);
+    return name.string();
+  };
+  std::map<rts::Id, std::string> cxxNames;
+  // Each of these maps a fact to the `Cxx::Name` its key starts with.
+  std::map<rts::Id, rts::Id> sidlNameIds;
+  std::map<rts::Id, rts::Id> enumeratorNameIds;
+  // Enumerator and `SidlDeclaration` of each `CxxToSidl` from an enumerator.
+  std::vector<std::pair<rts::Id, rts::Id>> enumeratorLinkIds;
   binary::Input input(serialized.facts.bytes());
   for (size_t i = 0; i < serialized.count; ++i) {
     rts::Pid type = rts::Pid::invalid();
@@ -94,9 +115,53 @@ void collectFacts(
     rts::Fact::deserialize(input, type, clause);
     ++result.counts[type];
     if (type == identifierPid) {
-      binary::Output name;
-      binary::Input(clause.key()).demangleUntrustedString(name);
-      result.thriftIdentifiers.insert(name.string());
+      result.thriftIdentifiers.insert(decodeString(clause.key()));
+    } else if (type == namePid) {
+      // Facts serialize in id order, starting at `serialized.first`.
+      cxxNames.emplace(serialized.first + i, decodeString(clause.key()));
+    } else if (type == sidlDeclarationPid) {
+      // The key is a tuple whose first field references the `Cxx::Name`
+      // fact; a fact reference encodes as its packed id.
+      sidlNameIds.emplace(
+          serialized.first + i, binary::Input(clause.key()).packed<rts::Id>());
+    } else if (type == enumeratorPid) {
+      enumeratorNameIds.emplace(
+          serialized.first + i, binary::Input(clause.key()).packed<rts::Id>());
+    } else if (type == cxxToSidlPid) {
+      // `from` is an `XRefTarget`, a sum encoded as its packed alternative
+      // index (1 is `enumerator`) and the alternative; `to` follows it.
+      binary::Input key(clause.key());
+      if (key.packed<uint64_t>() == 1) {
+        const auto enumerator = key.packed<rts::Id>();
+        enumeratorLinkIds.emplace_back(enumerator, key.packed<rts::Id>());
+      }
+    }
+  }
+  const auto nameOf = [&](const std::map<rts::Id, rts::Id>& nameIds,
+                          rts::Id id) -> std::optional<std::string> {
+    const auto nameId = nameIds.find(id);
+    if (nameId == nameIds.end()) {
+      ADD_FAILURE() << "reference to an unknown fact " << id.toWord();
+      return std::nullopt;
+    }
+    const auto name = cxxNames.find(nameId->second);
+    if (name == cxxNames.end()) {
+      ADD_FAILURE() << "reference to an unknown Cxx::Name fact "
+                    << nameId->second.toWord();
+      return std::nullopt;
+    }
+    return name->second;
+  };
+  for (const auto& entry : sidlNameIds) {
+    if (auto name = nameOf(sidlNameIds, entry.first)) {
+      result.sidlNames.insert(std::move(*name));
+    }
+  }
+  for (const auto& [enumerator, sidl] : enumeratorLinkIds) {
+    auto cxxName = nameOf(enumeratorNameIds, enumerator);
+    auto sidlName = nameOf(sidlNameIds, sidl);
+    if (cxxName && sidlName) {
+      result.enumeratorLinks.emplace(std::move(*cxxName), std::move(*sidlName));
     }
   }
 }
@@ -210,6 +275,44 @@ class ScopedLogSink {
  private:
   CapturingLogSink& sink_;
 };
+
+struct SidlAnnotationCase {
+  std::string_view name;
+  std::string_view code;
+  // The expected count of each of `CxxToSidl` and `SidlDeclaration`.
+  size_t sidlFacts;
+  // The emitted `SidlDeclaration` names, empty when none is emitted.
+  Identifiers sidlNames;
+  // The sole warning expected, or empty for none.
+  std::string_view warning;
+  // The `CxxToSidl` facts from enumerators, empty when none is emitted.
+  EnumeratorLinks enumeratorLinks;
+};
+
+void runSidlAnnotationCases(const std::vector<SidlAnnotationCase>& cases) {
+  for (const auto& testCase : cases) {
+    SCOPED_TRACE(testCase.name);
+    CapturingLogSink sink;
+    ScopedLogSink scopedSink(sink);
+    const auto result = indexCode(std::string(testCase.code));
+
+    EXPECT_TRUE(result.parsed);
+    if (!result.parsed) {
+      continue;
+    }
+    EXPECT_EQ(result.count<Cxx::CxxToSidl>(), testCase.sidlFacts);
+    EXPECT_EQ(result.count<Cxx::SidlDeclaration>(), testCase.sidlFacts);
+    EXPECT_EQ(result.sidlNames, testCase.sidlNames);
+    EXPECT_EQ(result.enumeratorLinks, testCase.enumeratorLinks);
+    EXPECT_EQ(result.count<Src::IndexFailure>(), 0);
+    if (testCase.warning.empty()) {
+      EXPECT_EQ(sink.warningCount(), 0);
+    } else {
+      EXPECT_EQ(sink.countContaining(testCase.warning), 1);
+      EXPECT_EQ(sink.warningCount(), 1);
+    }
+  }
+}
 
 } // namespace
 
@@ -539,6 +642,191 @@ enum class E {
   EXPECT_EQ(result.count<Src::IndexFailure>(), 0);
   EXPECT_EQ(sink.countContaining(kMisnamedSidlEnumeratorWarning), 1);
   EXPECT_EQ(sink.warningCount(), 1);
+}
+
+TEST(AstTest, MatchesSidlEnumeratorByGeneratedName) {
+  // A C-style prefixed enumerator in a C++ TU: neither the file nor the
+  // language decides, only the name the generator recorded. Matching by
+  // the generated name must not emit it: the declaration keeps the SIDL
+  // name, `Power`, not `ARFX_MODE_Power`.
+  runSidlAnnotationCases({
+      {"prefixed enumerator",
+       R"cpp(
+enum arfx_mode {
+  /* Glean {"idl":"sidl","file":"x.sidl","name":"Power","generated_name":"ARFX_MODE_Power","kind":"enumerator","line":2,"column":2,"endLine":2,"endColumn":7} */
+  ARFX_MODE_Power = 0,
+};
+)cpp",
+       1,
+       Identifiers{"Power"},
+       "",
+       EnumeratorLinks{{"ARFX_MODE_Power", "Power"}}},
+  });
+}
+
+TEST(AstTest, MatchesSidlEnumeratorBySidlNameWithoutGeneratedName) {
+  // An annotation the generator wrote before it recorded generated_name
+  // still matches by its SIDL name and keeps its link.
+  runSidlAnnotationCases({
+      {"no generated_name falls back to SIDL name",
+       R"cpp(
+enum arfx_mode {
+  /* Glean {"idl":"sidl","file":"x.sidl","name":"Power","kind":"enumerator","line":2,"column":2,"endLine":2,"endColumn":7} */
+  Power = 0,
+};
+)cpp",
+       1,
+       Identifiers{"Power"},
+       "",
+       EnumeratorLinks{{"Power", "Power"}}},
+  });
+}
+
+TEST(AstTest, GeneratedNameMatchingIsExact) {
+  // The SIDL name alone does not match once a generated name is recorded,
+  // and neither does a name that merely ends or begins with it or differs
+  // from it only in letter case.
+  runSidlAnnotationCases({
+      {"original SIDL name",
+       R"cpp(
+enum arfx_mode {
+  /* Glean {"idl":"sidl","file":"x.sidl","name":"Power","generated_name":"ARFX_MODE_Power","kind":"enumerator","line":2,"column":2,"endLine":2,"endColumn":7} */
+  Power = 0,
+};
+)cpp",
+       0,
+       Identifiers{},
+       "enumerator Power: annotation names ARFX_MODE_Power",
+       EnumeratorLinks{}},
+      {"suffix",
+       R"cpp(
+enum arfx_mode {
+  /* Glean {"idl":"sidl","file":"x.sidl","name":"Idle","generated_name":"ARFX_MODE_Idle","kind":"enumerator","line":2,"column":2,"endLine":2,"endColumn":6} */
+  OTHER_ARFX_MODE_Idle = 0,
+};
+)cpp",
+       0,
+       Identifiers{},
+       "enumerator OTHER_ARFX_MODE_Idle: annotation names ARFX_MODE_Idle",
+       EnumeratorLinks{}},
+      {"letter case",
+       R"cpp(
+enum arfx_mode {
+  /* Glean {"idl":"sidl","file":"x.sidl","name":"Power","generated_name":"ARFX_MODE_Power","kind":"enumerator","line":2,"column":2,"endLine":2,"endColumn":7} */
+  ARFX_MODE_power = 0,
+};
+)cpp",
+       0,
+       Identifiers{},
+       "enumerator ARFX_MODE_power: annotation names ARFX_MODE_Power",
+       EnumeratorLinks{}},
+      {"generated name as prefix",
+       R"cpp(
+enum arfx_mode {
+  /* Glean {"idl":"sidl","file":"x.sidl","name":"Power","generated_name":"ARFX_MODE_Power","kind":"enumerator","line":2,"column":2,"endLine":2,"endColumn":7} */
+  ARFX_MODE_Power_extra = 0,
+};
+)cpp",
+       0,
+       Identifiers{},
+       "enumerator ARFX_MODE_Power_extra: annotation names ARFX_MODE_Power",
+       EnumeratorLinks{}},
+  });
+}
+
+TEST(AstTest, SkipsMalformedGeneratedName) {
+  // A present but unusable generated_name never falls back to the SIDL
+  // name, even when that name matches the enumerator.
+  runSidlAnnotationCases({
+      {"empty string",
+       R"cpp(
+enum class E {
+  /** Glean {"idl":"sidl","file":"x.sidl","name":"Empty","generated_name":"","kind":"enumerator","line":2,"column":2,"endLine":2,"endColumn":7} */
+  Empty = 0,
+};
+)cpp",
+       0,
+       Identifiers{},
+       "malformed generated_name, name=Empty",
+       EnumeratorLinks{}},
+      {"not a string",
+       R"cpp(
+enum class E {
+  /** Glean {"idl":"sidl","file":"x.sidl","name":"Number","generated_name":42,"kind":"enumerator","line":2,"column":2,"endLine":2,"endColumn":8} */
+  Number = 0,
+};
+)cpp",
+       0,
+       Identifiers{},
+       "malformed generated_name, name=Number",
+       EnumeratorLinks{}},
+  });
+}
+
+TEST(AstTest, IgnoresMalformedGeneratedNameOnNonEnumerator) {
+  // The actual declaration gates validation, not the annotation kind
+  // alone: a struct keeps its link even when tagged `enumerator`.
+  runSidlAnnotationCases({
+      {"struct kind",
+       R"cpp(
+/** Glean {"idl":"sidl","file":"x.sidl","name":"S","generated_name":42,"kind":"struct","line":1,"column":0,"endLine":2,"endColumn":1} */
+struct S {};
+)cpp",
+       1,
+       Identifiers{"S"},
+       "",
+       EnumeratorLinks{}},
+      {"enumerator kind on a struct",
+       R"cpp(
+/** Glean {"idl":"sidl","file":"x.sidl","name":"S","generated_name":42,"kind":"enumerator","line":1,"column":0,"endLine":2,"endColumn":1} */
+struct S {};
+)cpp",
+       1,
+       Identifiers{"S"},
+       "",
+       EnumeratorLinks{}},
+  });
+}
+
+TEST(AstTest, GeneratedNameOnlyMatchesEnumeratorKind) {
+  // On an enumerator, an annotation of another kind is matched by its SIDL
+  // name alone: its generated_name neither matches nor rejects, even
+  // when malformed.
+  runSidlAnnotationCases({
+      {"generated name matches, SIDL name differs",
+       R"cpp(
+enum class E {
+  /** Glean {"idl":"sidl","file":"x.sidl","name":"Mode","generated_name":"Ready","kind":"struct","line":2,"column":2,"endLine":2,"endColumn":6} */
+  Ready = 0,
+};
+)cpp",
+       0,
+       Identifiers{},
+       "enumerator Ready: annotation names Mode",
+       EnumeratorLinks{}},
+      {"SIDL name matches, generated name differs",
+       R"cpp(
+enum class E {
+  /** Glean {"idl":"sidl","file":"x.sidl","name":"Ready","generated_name":"Other","kind":"struct","line":2,"column":2,"endLine":2,"endColumn":6} */
+  Ready = 0,
+};
+)cpp",
+       1,
+       Identifiers{"Ready"},
+       "",
+       EnumeratorLinks{{"Ready", "Ready"}}},
+      {"SIDL name matches, generated name malformed",
+       R"cpp(
+enum class E {
+  /** Glean {"idl":"sidl","file":"x.sidl","name":"Ready","generated_name":42,"kind":"struct","line":2,"column":2,"endLine":2,"endColumn":6} */
+  Ready = 0,
+};
+)cpp",
+       1,
+       Identifiers{"Ready"},
+       "",
+       EnumeratorLinks{{"Ready", "Ready"}}},
+  });
 }
 
 TEST(AstTest, WarnsOnceForReferencedSidlEnumerator) {

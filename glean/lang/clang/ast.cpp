@@ -1368,13 +1368,17 @@ struct ASTVisitor : public clang::RecursiveASTVisitor<ASTVisitor> {
 
   struct SidlAnnotation {
     std::string name;
+    // The name the generator gave the declaration in the generated code.
+    // A C enumerator's is prefixed, so it can differ from `name`.
+    std::optional<std::string> generatedName;
     Cxx::SidlKind kind;
     Src::Range range;
   };
 
   static std::optional<SidlAnnotation> decodeSidlAnnotation(
       const ASTVisitor& visitor,
-      const folly::dynamic& json) {
+      const folly::dynamic& json,
+      bool matchGeneratedName) {
     static const std::map<std::string, Cxx::SidlKind> kinds = {
         {"struct", Cxx::SidlKind::Struct},
         {"enum", Cxx::SidlKind::Enum_},
@@ -1402,6 +1406,14 @@ struct ASTVisitor : public clang::RecursiveASTVisitor<ASTVisitor> {
     const auto name = getString("name");
     const auto kind = getString("kind");
     const auto kindIt = kind ? kinds.find(*kind) : kinds.end();
+    const bool useGeneratedName = matchGeneratedName && kindIt != kinds.end() &&
+        kindIt->second == Cxx::SidlKind::Enumerator;
+    const folly::dynamic* generatedNameValue =
+        useGeneratedName ? json.get_ptr("generated_name") : nullptr;
+    std::optional<std::string> generatedName;
+    if (generatedNameValue != nullptr && generatedNameValue->isString()) {
+      generatedName = generatedNameValue->asString();
+    }
     const auto line = getInt("line");
     const auto column = getInt("column");
     const auto endLine = getInt("endLine");
@@ -1411,6 +1423,13 @@ struct ASTVisitor : public clang::RecursiveASTVisitor<ASTVisitor> {
       reason = "missing file";
     } else if (!name || name->empty()) {
       reason = "missing name";
+    } else if (
+        generatedNameValue != nullptr &&
+        (!generatedName || generatedName->empty())) {
+      // Present but unusable: falling back to `name` could attribute the
+      // annotation to a declaration the generator named something else.
+      // Only enumerators are matched by it, so other kinds ignore it.
+      reason = "malformed generated_name";
     } else if (kindIt == kinds.end()) {
       reason = "unknown kind";
     } else if (!line || !column || !endLine || !endColumn) {
@@ -1441,7 +1460,8 @@ struct ASTVisitor : public clang::RecursiveASTVisitor<ASTVisitor> {
         static_cast<uint64_t>(*column) + 1,
         static_cast<uint64_t>(*endLine),
         static_cast<uint64_t>(*endColumn)};
-    return SidlAnnotation{*name, kindIt->second, range};
+    return SidlAnnotation{
+        *name, std::move(generatedName), kindIt->second, range};
   }
 
   static void emitCxxToSidlFact(
@@ -1464,13 +1484,16 @@ struct ASTVisitor : public clang::RecursiveASTVisitor<ASTVisitor> {
       const folly::dynamic& json,
       const std::optional<std::string>& enumeratorName = std::nullopt) {
     try {
-      auto ann = decodeSidlAnnotation(visitor, json);
+      auto ann =
+          decodeSidlAnnotation(visitor, json, enumeratorName.has_value());
       if (!ann) {
         return;
       }
-      if (enumeratorName.has_value() && ann->name != *enumeratorName) {
+      const std::string& expected =
+          ann->generatedName.has_value() ? *ann->generatedName : ann->name;
+      if (enumeratorName.has_value() && expected != *enumeratorName) {
         LOG(WARNING) << "Skipping Sidl json annotation for enumerator "
-                     << *enumeratorName << ": annotation names " << ann->name;
+                     << *enumeratorName << ": annotation names " << expected;
         return;
       }
       emitCxxToSidlFact(visitor, target, *ann);
