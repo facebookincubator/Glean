@@ -1,0 +1,22 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ * All rights reserved.
+ *
+ * This source code is licensed under the BSD-style license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+namespace glean.sidl.firmware;
+
+enum DeviceState : uint8 {
+  Off = 0,
+  On = 1
+}
+
+using Timestamp = uint64;
+
+struct SensorSample {
+  1: int32 sensorId;
+  2: float value;
+  3: DeviceState state;
+}

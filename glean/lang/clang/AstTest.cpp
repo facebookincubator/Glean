@@ -209,13 +209,13 @@ class TestIndexAction : public clang::ASTFrontendAction {
   std::unique_ptr<ClangDB> db_;
 };
 
-IndexResult indexCode(const std::string& code) {
+IndexResult indexCode(
+    const std::string& code,
+    const std::vector<std::string>& args = {"-std=c++17"},
+    const std::string& filename = "test.cpp") {
   IndexResult result;
   result.parsed = clang::tooling::runToolOnCodeWithArgs(
-      std::make_unique<TestIndexAction>(result),
-      code,
-      {"-std=c++17"},
-      "test.cpp");
+      std::make_unique<TestIndexAction>(result), code, args, filename);
   return result;
 }
 
@@ -287,6 +287,8 @@ struct SidlAnnotationCase {
   std::string_view warning;
   // The `CxxToSidl` facts from enumerators, empty when none is emitted.
   EnumeratorLinks enumeratorLinks;
+  std::vector<std::string> args = {"-std=c++17"};
+  std::string filename = "test.cpp";
 };
 
 void runSidlAnnotationCases(const std::vector<SidlAnnotationCase>& cases) {
@@ -294,7 +296,8 @@ void runSidlAnnotationCases(const std::vector<SidlAnnotationCase>& cases) {
     SCOPED_TRACE(testCase.name);
     CapturingLogSink sink;
     ScopedLogSink scopedSink(sink);
-    const auto result = indexCode(std::string(testCase.code));
+    const auto result =
+        indexCode(std::string(testCase.code), testCase.args, testCase.filename);
 
     EXPECT_TRUE(result.parsed);
     if (!result.parsed) {
@@ -846,6 +849,55 @@ E useAgain() { return E::Misnamed; }
   EXPECT_EQ(result.count<Src::IndexFailure>(), 0);
   EXPECT_EQ(sink.countContaining(kMisnamedSidlEnumeratorWarning), 1);
   EXPECT_EQ(sink.warningCount(), 1);
+}
+
+TEST(AstTest, CFirmwareEnumeratorLinksInC) {
+  runSidlAnnotationCases({
+      // Verbatim from the C firmware generator, as in
+      // regression/gencode_sidl_c:
+      // a lowercase package-qualified tag and uppercase-prefixed enumerators.
+      {"generated enum indexed as C11",
+       R"cpp(
+typedef unsigned char uint8_t;
+/* Glean {"idl":"sidl","file":"fbcode/glean/lang/clang/tests/regression/gencode_sidl_c/test.sidl","name":"DeviceState","kind":"enum","line":11,"column":0,"endLine":14,"endColumn":1} */
+enum glean_sidl_firmware_DeviceState {
+    /* Glean {"idl":"sidl","file":"fbcode/glean/lang/clang/tests/regression/gencode_sidl_c/test.sidl","name":"Off","generated_name":"GLEAN_SIDL_FIRMWARE_DeviceState_Off","kind":"enumerator","line":12,"column":2,"endLine":12,"endColumn":9} */
+    GLEAN_SIDL_FIRMWARE_DeviceState_Off = 0,
+    /* Glean {"idl":"sidl","file":"fbcode/glean/lang/clang/tests/regression/gencode_sidl_c/test.sidl","name":"On","generated_name":"GLEAN_SIDL_FIRMWARE_DeviceState_On","kind":"enumerator","line":13,"column":2,"endLine":13,"endColumn":8} */
+    GLEAN_SIDL_FIRMWARE_DeviceState_On = 1,
+};
+typedef uint8_t glean_sidl_firmware_DeviceState_t;
+)cpp",
+       3,
+       Identifiers{"DeviceState", "Off", "On"},
+       "",
+       EnumeratorLinks{
+           {"GLEAN_SIDL_FIRMWARE_DeviceState_Off", "Off"},
+           {"GLEAN_SIDL_FIRMWARE_DeviceState_On", "On"}},
+       {"-x", "c", "-std=c11"},
+       "test.c"},
+  });
+}
+
+TEST(AstTest, MisattributedEnumeratorAnnotationIsRejected) {
+  runSidlAnnotationCases({
+      // Clang can attach Off's comment to the unannotated neighbouring On too.
+      {"neighbour without its own annotation",
+       R"cpp(
+enum glean_sidl_firmware_DeviceState {
+    /* Glean {"idl":"sidl","file":"x.sidl","name":"Off","generated_name":"GLEAN_SIDL_FIRMWARE_DeviceState_Off","kind":"enumerator","line":6,"column":2,"endLine":6,"endColumn":9} */
+    GLEAN_SIDL_FIRMWARE_DeviceState_Off = 0,
+    GLEAN_SIDL_FIRMWARE_DeviceState_On = 1,
+};
+)cpp",
+       1,
+       Identifiers{"Off"},
+       "enumerator GLEAN_SIDL_FIRMWARE_DeviceState_On: annotation names "
+       "GLEAN_SIDL_FIRMWARE_DeviceState_Off",
+       EnumeratorLinks{{"GLEAN_SIDL_FIRMWARE_DeviceState_Off", "Off"}},
+       {"-x", "c", "-std=c11"},
+       "test.c"},
+  });
 }
 
 TEST(AstTest, EmitsEverySidlAnnotationOnDeclarationsAndEnumerators) {

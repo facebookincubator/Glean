@@ -1,0 +1,271 @@
+[
+  "@generated",
+  {
+    "key": {
+      "from": {
+        "declaration": {
+          "enum_": {
+            "key": {
+              "name": {
+                "key": {
+                  "name": { "key": "glean_sidl_firmware_DeviceState" },
+                  "scope": { "global_": { } }
+                }
+              },
+              "isScoped": false,
+              "source": {
+                "file": { "key": "generated.h" },
+                "lineBegin": 33,
+                "columnBegin": 1,
+                "lineEnd": 38,
+                "columnEnd": 1
+              }
+            }
+          }
+        }
+      },
+      "to": {
+        "key": {
+          "name": { "key": "DeviceState" },
+          "kind": 1,
+          "range": {
+            "file": {
+              "key": "fbcode/glean/lang/clang/tests/regression/gencode_sidl_c/test.sidl"
+            },
+            "lineBegin": 11,
+            "columnBegin": 1,
+            "lineEnd": 14,
+            "columnEnd": 1
+          }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "from": {
+        "declaration": {
+          "record_": {
+            "key": {
+              "name": {
+                "key": {
+                  "name": { "key": "glean_sidl_firmware_SensorSample_t" },
+                  "scope": { "global_": { } }
+                }
+              },
+              "kind": { "struct_": { } },
+              "source": {
+                "file": { "key": "generated.h" },
+                "lineBegin": 48,
+                "columnBegin": 9,
+                "lineEnd": 52,
+                "columnEnd": 1
+              }
+            }
+          }
+        }
+      },
+      "to": {
+        "key": {
+          "name": { "key": "SensorSample" },
+          "kind": 0,
+          "range": {
+            "file": {
+              "key": "fbcode/glean/lang/clang/tests/regression/gencode_sidl_c/test.sidl"
+            },
+            "lineBegin": 18,
+            "columnBegin": 1,
+            "lineEnd": 22,
+            "columnEnd": 1
+          }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "from": {
+        "declaration": {
+          "typeAlias": {
+            "key": {
+              "name": {
+                "key": {
+                  "name": { "key": "glean_sidl_firmware_SensorSample_t" },
+                  "scope": { "global_": { } }
+                }
+              },
+              "type": { "key": "glean_sidl_firmware_SensorSample_t" },
+              "kind": 0,
+              "source": {
+                "file": { "key": "generated.h" },
+                "lineBegin": 48,
+                "columnBegin": 1,
+                "lineEnd": 52,
+                "columnEnd": 36
+              }
+            }
+          }
+        }
+      },
+      "to": {
+        "key": {
+          "name": { "key": "SensorSample" },
+          "kind": 0,
+          "range": {
+            "file": {
+              "key": "fbcode/glean/lang/clang/tests/regression/gencode_sidl_c/test.sidl"
+            },
+            "lineBegin": 18,
+            "columnBegin": 1,
+            "lineEnd": 22,
+            "columnEnd": 1
+          }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "from": {
+        "declaration": {
+          "typeAlias": {
+            "key": {
+              "name": {
+                "key": {
+                  "name": { "key": "glean_sidl_firmware_Timestamp_t" },
+                  "scope": { "global_": { } }
+                }
+              },
+              "type": { "key": "uint64_t" },
+              "kind": 0,
+              "source": {
+                "file": { "key": "generated.h" },
+                "lineBegin": 43,
+                "columnBegin": 1,
+                "lineEnd": 43,
+                "columnEnd": 48
+              }
+            }
+          }
+        }
+      },
+      "to": {
+        "key": {
+          "name": { "key": "Timestamp" },
+          "kind": 3,
+          "range": {
+            "file": {
+              "key": "fbcode/glean/lang/clang/tests/regression/gencode_sidl_c/test.sidl"
+            },
+            "lineBegin": 16,
+            "columnBegin": 1,
+            "lineEnd": 16,
+            "columnEnd": 25
+          }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "from": {
+        "enumerator": {
+          "key": {
+            "name": { "key": "GLEAN_SIDL_FIRMWARE_DeviceState_Off" },
+            "enumeration": {
+              "key": {
+                "name": {
+                  "key": {
+                    "name": { "key": "glean_sidl_firmware_DeviceState" },
+                    "scope": { "global_": { } }
+                  }
+                },
+                "isScoped": false,
+                "source": {
+                  "file": { "key": "generated.h" },
+                  "lineBegin": 33,
+                  "columnBegin": 1,
+                  "lineEnd": 38,
+                  "columnEnd": 1
+                }
+              }
+            },
+            "source": {
+              "file": { "key": "generated.h" },
+              "lineBegin": 35,
+              "columnBegin": 5,
+              "lineEnd": 35,
+              "columnEnd": 43
+            }
+          }
+        }
+      },
+      "to": {
+        "key": {
+          "name": { "key": "Off" },
+          "kind": 2,
+          "range": {
+            "file": {
+              "key": "fbcode/glean/lang/clang/tests/regression/gencode_sidl_c/test.sidl"
+            },
+            "lineBegin": 12,
+            "columnBegin": 3,
+            "lineEnd": 12,
+            "columnEnd": 9
+          }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "from": {
+        "enumerator": {
+          "key": {
+            "name": { "key": "GLEAN_SIDL_FIRMWARE_DeviceState_On" },
+            "enumeration": {
+              "key": {
+                "name": {
+                  "key": {
+                    "name": { "key": "glean_sidl_firmware_DeviceState" },
+                    "scope": { "global_": { } }
+                  }
+                },
+                "isScoped": false,
+                "source": {
+                  "file": { "key": "generated.h" },
+                  "lineBegin": 33,
+                  "columnBegin": 1,
+                  "lineEnd": 38,
+                  "columnEnd": 1
+                }
+              }
+            },
+            "source": {
+              "file": { "key": "generated.h" },
+              "lineBegin": 37,
+              "columnBegin": 5,
+              "lineEnd": 37,
+              "columnEnd": 42
+            }
+          }
+        }
+      },
+      "to": {
+        "key": {
+          "name": { "key": "On" },
+          "kind": 2,
+          "range": {
+            "file": {
+              "key": "fbcode/glean/lang/clang/tests/regression/gencode_sidl_c/test.sidl"
+            },
+            "lineBegin": 13,
+            "columnBegin": 3,
+            "lineEnd": 13,
+            "columnEnd": 8
+          }
+        }
+      }
+    }
+  }
+]
