@@ -14,6 +14,7 @@ module Glean.Glass.SymbolId
   (
     -- * introduction
     toSymbolId
+  , encodeSymbolIdPiece
 
     -- * elimination
   , symbolTokens
@@ -133,11 +134,18 @@ toSymbolId path entity = do
   return $ case eqname of
     Left (SymbolError _e) -> symbol [repo, langCode, "SYMBOL_ID_MISSING"]
     Right spec -> symbol $ repo : langCode :
-      map (URI.encodeTextWith isAllowed) spec
+      map encodeSymbolIdPiece spec
   where
     symbol = SymbolId . Text.intercalate "/"
     Glass.RepoName repo = symbolRepo path
 
+-- | URI-encode one piece of a symbol ID. URLs drop `.` and `..` path
+-- segments, even percent-encoded, so those pieces become sentinels.
+encodeSymbolIdPiece :: Text -> Text
+encodeSymbolIdPiece "." = "DOT"
+encodeSymbolIdPiece ".." = "DOTDOT"
+encodeSymbolIdPiece piece = URI.encodeTextWith isAllowed piece
+  where
     -- for readability, we permit these control chars in the symbol id uri
     isAllowed ':' = True
     isAllowed '+' = True
@@ -192,7 +200,7 @@ symbolTokens
 symbolTokens (SymbolId symid)
   | (repo: code: pieces) <- tokens
   , Just lang <- fromShortCode code
-  = Right (RepoName repo, lang, map URI.decodeText pieces, filters)
+  = Right (RepoName repo, lang, map decodePiece pieces, filters)
   | otherwise = Left $ "Invalid symbol: " <> symid
   where
     (ident, filters) = case Text.split (=='?') symid of
@@ -200,6 +208,9 @@ symbolTokens (SymbolId symid)
       [identPart, filtersPart] -> (identPart, parseFilters filtersPart)
       _ -> (symid, [])
     tokens = Text.split (=='/') ident
+    decodePiece "DOT" = "."
+    decodePiece "DOTDOT" = ".."
+    decodePiece piece = URI.decodeText piece
 
 -- | SymbolID-encoded language, used for db name lookups
 shortCodeTable :: [(Language,Text)]

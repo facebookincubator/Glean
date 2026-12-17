@@ -30,7 +30,7 @@
                         "lineBegin": 14,
                         "lineEnd": 42
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FGit%23"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FGit%23"
                 }
             ],
             "15": [
@@ -58,7 +58,7 @@
                         "lineBegin": 15,
                         "lineEnd": 33
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29."
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29."
                 },
                 {
                     "attributes": {
@@ -84,7 +84,7 @@
                         "lineBegin": 15,
                         "lineEnd": 15
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29.%28dir%29"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29.%28dir%29"
                 }
             ],
             "16": [
@@ -138,7 +138,7 @@
                         "lineBegin": 16,
                         "lineEnd": 16
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29.%28dir%29",
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29.%28dir%29",
                     "target": {
                         "filepath": "example.ts",
                         "range": {
@@ -171,7 +171,7 @@
                         "lineBegin": 16,
                         "lineEnd": 16
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2Fcwd0:"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2Fcwd0:"
                 },
                 {
                     "attributes": {
@@ -194,7 +194,7 @@
                         "lineBegin": 16,
                         "lineEnd": 16
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2Fsilent0:"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2Fsilent0:"
                 }
             ],
             "17": [
@@ -374,7 +374,7 @@
                         "lineBegin": 24,
                         "lineEnd": 24
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29.%28dir%29",
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29.%28dir%29",
                     "target": {
                         "filepath": "example.ts",
                         "range": {
@@ -407,7 +407,7 @@
                         "lineBegin": 24,
                         "lineEnd": 24
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2Fcwd1:"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2Fcwd1:"
                 }
             ],
             "25": [
@@ -432,7 +432,7 @@
                         "lineBegin": 25,
                         "lineEnd": 25
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2Fsilent1:"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2Fsilent1:"
                 }
             ],
             "27": [
@@ -460,7 +460,7 @@
                         "lineBegin": 27,
                         "lineEnd": 27
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29.%28dir%29",
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29.%28dir%29",
                     "target": {
                         "filepath": "example.ts",
                         "range": {
@@ -493,7 +493,7 @@
                         "lineBegin": 27,
                         "lineEnd": 27
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2Fcwd2:"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2Fcwd2:"
                 },
                 {
                     "attributes": {
@@ -516,7 +516,7 @@
                         "lineBegin": 27,
                         "lineEnd": 27
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2Fsilent2:"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2Fsilent2:"
                 }
             ],
             "30": [
@@ -544,7 +544,7 @@
                         "lineBegin": 30,
                         "lineEnd": 30
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29.%28dir%29",
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29.%28dir%29",
                     "target": {
                         "filepath": "example.ts",
                         "range": {
@@ -577,7 +577,7 @@
                         "lineBegin": 30,
                         "lineEnd": 30
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2Fcwd3:"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2Fcwd3:"
                 }
             ],
             "31": [
@@ -602,7 +602,7 @@
                         "lineBegin": 31,
                         "lineEnd": 31
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2Fsilent3:"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2Fsilent3:"
                 }
             ],
             "34": [
@@ -630,7 +630,7 @@
                         "lineBegin": 34,
                         "lineEnd": 41
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FGit%23commit%28%29."
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FGit%23commit%28%29."
                 },
                 {
                     "attributes": {
@@ -656,7 +656,7 @@
                         "lineBegin": 34,
                         "lineEnd": 34
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FGit%23commit%28%29.%28author%29"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FGit%23commit%28%29.%28author%29"
                 },
                 {
                     "attributes": {
@@ -682,7 +682,7 @@
                         "lineBegin": 34,
                         "lineEnd": 34
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FGit%23commit%28%29.%28date%29"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FGit%23commit%28%29.%28date%29"
                 },
                 {
                     "attributes": {
@@ -708,7 +708,7 @@
                         "lineBegin": 34,
                         "lineEnd": 34
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FGit%23commit%28%29.%28msg%29"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FGit%23commit%28%29.%28msg%29"
                 }
             ],
             "35": [
@@ -762,7 +762,7 @@
                         "lineBegin": 35,
                         "lineEnd": 35
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29.%28dir%29",
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29.%28dir%29",
                     "target": {
                         "filepath": "example.ts",
                         "range": {
@@ -795,7 +795,7 @@
                         "lineBegin": 35,
                         "lineEnd": 35
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2Fcwd4:"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2Fcwd4:"
                 },
                 {
                     "attributes": {
@@ -818,7 +818,7 @@
                         "lineBegin": 35,
                         "lineEnd": 35
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2Fsilent4:"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2Fsilent4:"
                 }
             ],
             "36": [
@@ -998,7 +998,7 @@
                         "lineBegin": 46,
                         "lineEnd": 46
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FGit%23",
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FGit%23",
                     "target": {
                         "filepath": "example.ts",
                         "range": {
@@ -1034,7 +1034,7 @@
                         "lineBegin": 46,
                         "lineEnd": 52
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FcreateTempRepo%28%29."
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FcreateTempRepo%28%29."
                 },
                 {
                     "attributes": {
@@ -1060,7 +1060,7 @@
                         "lineBegin": 46,
                         "lineEnd": 46
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FcreateTempRepo%28%29.typeLiteral10:git."
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FcreateTempRepo%28%29.typeLiteral10:git."
                 },
                 {
                     "attributes": {
@@ -1086,7 +1086,7 @@
                         "lineBegin": 46,
                         "lineEnd": 46
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FcreateTempRepo%28%29.typeLiteral10:repoDir."
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FcreateTempRepo%28%29.typeLiteral10:repoDir."
                 }
             ],
             "47": [
@@ -1204,7 +1204,7 @@
                         "lineBegin": 49,
                         "lineEnd": 49
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29.",
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FGit%23%60%3Cconstructor%3E%60%28%29.",
                     "target": {
                         "filepath": "example.ts",
                         "range": {
@@ -1242,7 +1242,7 @@
                         "lineBegin": 51,
                         "lineEnd": 51
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FcreateTempRepo%28%29.typeLiteral10:git.",
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FcreateTempRepo%28%29.typeLiteral10:git.",
                     "target": {
                         "filepath": "example.ts",
                         "range": {
@@ -1278,7 +1278,7 @@
                         "lineBegin": 51,
                         "lineEnd": 51
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2FcreateTempRepo%28%29.typeLiteral10:repoDir.",
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2FcreateTempRepo%28%29.typeLiteral10:repoDir.",
                     "target": {
                         "filepath": "example.ts",
                         "range": {
@@ -1316,7 +1316,7 @@
                         "lineBegin": 9,
                         "lineEnd": 53
                     },
-                    "sym": "test/ts/scip-typescript/npm/././%60example.ts%60%2F"
+                    "sym": "test/ts/scip-typescript/npm/DOT/DOT/%60example.ts%60%2F"
                 }
             ]
         },
