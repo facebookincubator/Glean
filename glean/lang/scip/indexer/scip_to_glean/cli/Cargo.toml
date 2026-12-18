@@ -1,7 +1,7 @@
 [package]
 name = "scip-to-glean"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 license = "BSD-3-Clause"
 description = "Convert SCIP protobuf files to Glean facts JSON"
 
