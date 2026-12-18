@@ -40,9 +40,9 @@ class DirectoryACLRules {
  public:
   explicit DirectoryACLRules(std::vector<DirectoryACLRule> rules);
 
-  /// The allowed groups of each rule matching `path`, the input of
-  /// ACLExpressionBuilder::ownerForPath. Rules for longer directories come
-  /// first.
+  /// The groups of every rule whose directory contains `path`, innermost
+  /// directory first. A caller must satisfy all of them, so nothing relies
+  /// on that order.
   std::vector<std::vector<UnitId>> match(std::string_view path) const;
 
  private:
@@ -57,34 +57,12 @@ struct UnitACLAssignment {
   std::vector<std::vector<UsetId>> levels;
 };
 
-/// Builds accessibility expressions from matched directory rules and combines
-/// owners with Boolean AND/OR. Every ACL slice must select the public unit.
-class ACLExpressionBuilder {
- public:
-  /// Adds expressions to usets, which must outlive this builder. publicUnit is
-  /// a leaf below usets.getFirstId(); its stored OR(publicUnit) expression is
-  /// the owner of public facts.
-  ACLExpressionBuilder(Usets& usets, UnitId publicUnit);
-
-  /// Combines accessibility owners translated from a visibility expression's
-  /// members, preserving its operator. Simplifies public and INVALID_USET
-  /// owners and reuses equivalent expressions.
-  UsetId ownerForPathExpression(SetOp op, const std::vector<UsetId>& owners);
-
-  /// Builds the owner for a path from directory rules matched by the caller.
-  /// Each inner list contains alternative accessibility group unit IDs (OR);
-  /// all matching rules must be satisfied (AND). For example, {{a, b}, {c}}
-  /// means (a OR b) AND c. An empty outer list is public; an empty inner list
-  /// is inaccessible (INVALID_USET).
-  UsetId ownerForPath(const std::vector<std::vector<UnitId>>& ruleGroups);
-
- private:
-  UsetId combine(SetOp op, const std::vector<UsetId>& owners);
-
-  Usets& expressions_;
-  UnitId publicUnit_;
-  UsetId publicOwner_;
-};
+/// The AND of `disjunctions`, each the OR of its members:
+/// allOfAnyOf(usets, {{A, B}, {C}}) means (A OR B) AND C. With no
+/// disjunctions this is AND(), which is true; an empty one makes it OR().
+UsetId allOfAnyOf(
+    Usets& usets,
+    const std::vector<std::vector<UsetId>>& disjunctions);
 
 /// Augment computed ownership with ACL constraints.
 ///

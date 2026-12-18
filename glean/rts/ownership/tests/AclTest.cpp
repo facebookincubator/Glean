@@ -80,53 +80,34 @@ bool allows(const Usets& usets, UsetId owner, const std::set<UnitId>& units) {
   return expression->exp.op == Or ? any : all;
 }
 
-constexpr UnitId kPublic = 0;
-constexpr UnitId kAlpha = 1;
-constexpr UnitId kBravo = 2;
+constexpr UnitId kAlpha = 0;
+constexpr UnitId kBravo = 1;
 
 // Helper: the owner that `rules` give `path`, built in `usets`.
 UsetId ownerOfPath(
     Usets& usets,
     std::vector<DirectoryACLRule> rules,
     std::string_view path) {
-  ACLExpressionBuilder builder(usets, kPublic);
-  return builder.ownerForPath(DirectoryACLRules(std::move(rules)).match(path));
+  return allOfAnyOf(usets, DirectoryACLRules(std::move(rules)).match(path));
 }
 
 } // namespace
 
-TEST(ACLExpressionBuilderTest, RejectsPublicUnitsInExpressionRange) {
-  Usets usets(/* firstId */ 100);
-  EXPECT_THROW(ACLExpressionBuilder(usets, 100), std::runtime_error);
-  EXPECT_THROW(ACLExpressionBuilder(usets, INVALID_USET), std::runtime_error);
-  EXPECT_EQ(usets.size(), 0);
+TEST(AllOfAnyOfTest, NoDisjunctionsAndAnEmptyDisjunctionDiffer) {
+  Usets usets(/* firstId */ 0);
+  const auto unrestricted = allOfAnyOf(usets, {});
+  const auto denied = allOfAnyOf(usets, {{}});
+
+  EXPECT_EQ(unrestricted, usets.allOf({}));
+  EXPECT_EQ(denied, usets.anyOf({}));
+  EXPECT_NE(denied, INVALID_USET);
+  EXPECT_TRUE(allows(usets, unrestricted, {}));
+  EXPECT_FALSE(allows(usets, denied, {}));
 }
 
-TEST(ACLExpressionBuilderTest, PublicAndInaccessibleOwnersAreNormalized) {
+TEST(AllOfAnyOfTest, BuildsAConjunctionOfDisjunctions) {
   Usets usets(/* firstId */ 100);
-  ACLExpressionBuilder builder(usets, /* publicUnit */ 0);
-  const auto restricted = builder.ownerForPath({{1}});
-
-  EXPECT_EQ(
-      builder.ownerForPathExpression(
-          Or, {restricted, builder.ownerForPath({})}),
-      builder.ownerForPath({}));
-  EXPECT_EQ(
-      builder.ownerForPathExpression(
-          And, {builder.ownerForPath({}), restricted}),
-      restricted);
-  EXPECT_EQ(
-      builder.ownerForPathExpression(And, {restricted, INVALID_USET}),
-      INVALID_USET);
-  EXPECT_EQ(builder.ownerForPathExpression(Or, {}), INVALID_USET);
-  EXPECT_EQ(builder.ownerForPathExpression(And, {}), builder.ownerForPath({}));
-}
-
-TEST(ACLExpressionBuilderTest, NestedPathBuildsAConjunctionOfAlternatives) {
-  Usets usets(/* firstId */ 100);
-  ACLExpressionBuilder builder(usets, /* publicUnit */ 0);
-
-  const auto owner = builder.ownerForPath({{1, 2}, {3}});
+  const auto owner = allOfAnyOf(usets, {{1, 2}, {3}});
   const auto* conjunction = usets.lookupById(owner);
   ASSERT_NE(conjunction, nullptr);
   EXPECT_EQ(conjunction->exp.op, And);
@@ -142,31 +123,16 @@ TEST(ACLExpressionBuilderTest, NestedPathBuildsAConjunctionOfAlternatives) {
   }
 }
 
-TEST(ACLExpressionBuilderTest, EquivalentPathsShareAnOwner) {
+TEST(AllOfAnyOfTest, EquivalentDisjunctionsShareAnExpression) {
   Usets usets(/* firstId */ 100);
-  ACLExpressionBuilder builder(usets, /* publicUnit */ 0);
-
-  const auto first = builder.ownerForPath({{2, 1}, {3}});
-  const auto second = builder.ownerForPath({{1, 2}, {3}});
-
+  const auto first = allOfAnyOf(usets, {{2, 1}, {3}});
+  const auto second = allOfAnyOf(usets, {{1, 2}, {3}});
   EXPECT_EQ(first, second);
-  EXPECT_EQ(builder.ownerForPathExpression(Or, {first, first}), first);
 }
 
-TEST(ACLExpressionBuilderTest, PathWithoutMatchingLevelsIsPublic) {
+TEST(AllOfAnyOfTest, EmptyDisjunctionMakesItFalse) {
   Usets usets(/* firstId */ 100);
-  ACLExpressionBuilder builder(usets, /* publicUnit */ 0);
-
-  const auto owner = builder.ownerForPath({});
-  EXPECT_EQ(owner, builder.ownerForPath({{0}}));
-  EXPECT_GE(owner, usets.getFirstId());
-}
-
-TEST(ACLExpressionBuilderTest, EmptyMatchingLevelIsInaccessible) {
-  Usets usets(/* firstId */ 100);
-  ACLExpressionBuilder builder(usets, /* publicUnit */ 0);
-
-  EXPECT_EQ(builder.ownerForPath({{1}, {}}), INVALID_USET);
+  EXPECT_EQ(allOfAnyOf(usets, {{1}, {}}), usets.anyOf({}));
 }
 
 TEST(DirectoryACLRulesTest, PathWithoutMatchingRuleIsPublic) {
@@ -174,7 +140,7 @@ TEST(DirectoryACLRulesTest, PathWithoutMatchingRuleIsPublic) {
 
   const auto owner = ownerOfPath(usets, {{"alpha", {kAlpha}}}, "public/p.cpp");
 
-  EXPECT_TRUE(allows(usets, owner, {kPublic}));
+  EXPECT_TRUE(allows(usets, owner, {}));
 }
 
 TEST(DirectoryACLRulesTest, NestedRulesMustAllBeSatisfied) {
@@ -185,9 +151,9 @@ TEST(DirectoryACLRulesTest, NestedRulesMustAllBeSatisfied) {
       {{"alpha/bravo", {kBravo}}, {"alpha", {kAlpha}}},
       "alpha/bravo/b.cpp");
 
-  EXPECT_FALSE(allows(usets, owner, {kPublic, kAlpha}));
-  EXPECT_FALSE(allows(usets, owner, {kPublic, kBravo}));
-  EXPECT_TRUE(allows(usets, owner, {kPublic, kAlpha, kBravo}));
+  EXPECT_FALSE(allows(usets, owner, {kAlpha}));
+  EXPECT_FALSE(allows(usets, owner, {kBravo}));
+  EXPECT_TRUE(allows(usets, owner, {kAlpha, kBravo}));
 }
 
 TEST(DirectoryACLRulesTest, AnyGroupOfARuleSatisfiesIt) {
@@ -196,9 +162,9 @@ TEST(DirectoryACLRulesTest, AnyGroupOfARuleSatisfiesIt) {
   const auto owner =
       ownerOfPath(usets, {{"either", {kAlpha, kBravo}}}, "either/e.cpp");
 
-  EXPECT_FALSE(allows(usets, owner, {kPublic}));
-  EXPECT_TRUE(allows(usets, owner, {kPublic, kAlpha}));
-  EXPECT_TRUE(allows(usets, owner, {kPublic, kBravo}));
+  EXPECT_FALSE(allows(usets, owner, {}));
+  EXPECT_TRUE(allows(usets, owner, {kAlpha}));
+  EXPECT_TRUE(allows(usets, owner, {kBravo}));
 }
 
 TEST(DirectoryACLRulesTest, RuleWithoutGroupsIsInaccessible) {
@@ -207,7 +173,7 @@ TEST(DirectoryACLRulesTest, RuleWithoutGroupsIsInaccessible) {
   const auto owner =
       ownerOfPath(usets, {{"denied", {}}, {"alpha", {kAlpha}}}, "denied/d.cpp");
 
-  EXPECT_EQ(owner, INVALID_USET);
+  EXPECT_EQ(owner, usets.anyOf({}));
 }
 
 TEST(DirectoryACLRulesTest, RulesMatchWholePathComponents) {
@@ -223,8 +189,8 @@ TEST(DirectoryACLRulesTest, RulesMatchWholePathComponents) {
 
     const auto owner = ownerOfPath(usets, rules, path);
 
-    EXPECT_EQ(allows(usets, owner, {kPublic}), !restricted);
-    EXPECT_TRUE(allows(usets, owner, {kPublic, kAlpha}));
+    EXPECT_EQ(allows(usets, owner, {}), !restricted);
+    EXPECT_TRUE(allows(usets, owner, {kAlpha}));
   }
 }
 
@@ -243,7 +209,7 @@ TEST(DirectoryACLRulesTest, TrailingSeparatorKeepsDeniedPathsInaccessible) {
 
   const auto owner = ownerOfPath(usets, {{"denied/", {}}}, "denied/d.cpp");
 
-  EXPECT_EQ(owner, INVALID_USET);
+  EXPECT_EQ(owner, usets.anyOf({}));
 }
 
 TEST(DirectoryACLRulesTest, EquivalentDirectoryPrefixesKeepEveryRestriction) {
@@ -252,9 +218,9 @@ TEST(DirectoryACLRulesTest, EquivalentDirectoryPrefixesKeepEveryRestriction) {
   const auto owner = ownerOfPath(
       usets, {{"alpha", {kAlpha}}, {"alpha/", {kBravo}}}, "alpha/a.cpp");
 
-  EXPECT_FALSE(allows(usets, owner, {kPublic, kAlpha}));
-  EXPECT_FALSE(allows(usets, owner, {kPublic, kBravo}));
-  EXPECT_TRUE(allows(usets, owner, {kPublic, kAlpha, kBravo}));
+  EXPECT_FALSE(allows(usets, owner, {kAlpha}));
+  EXPECT_FALSE(allows(usets, owner, {kBravo}));
+  EXPECT_TRUE(allows(usets, owner, {kAlpha, kBravo}));
 }
 
 // Verify that facts owned by a promoted set with matching UnitIds are
