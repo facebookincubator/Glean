@@ -496,6 +496,46 @@ TEST(OwnershipTest, PropagationTreatsTheConstantsAsTrueAndFalse) {
   EXPECT_EQ(sets.lookupById(always->id), always);
 }
 
+TEST(OwnershipTest, ConjunctionBecomesTheFirstDenseMember) {
+  Usets sets(31);
+  SetU32 units;
+  for (UnitId unit = 0; unit < 31; ++unit) {
+    units.append(unit);
+  }
+  auto* either = sets.add(std::move(units), 1);
+  auto* both = sets.add(std::make_unique<Uset>(SetU32::from({0, 1}), And, 1));
+  auto* merged = sets.merge(either, both);
+  ASSERT_EQ(both->id, 31);
+  EXPECT_EQ(merged->exp.set.size(), 32);
+  EXPECT_EQ(merged->exp.set.upper(), both->id);
+  EXPECT_EQ(sets.merge(both, either), merged);
+}
+
+TEST(OwnershipTest, PropagationKeepsAConjunctionAsOneMember) {
+  Usets sets(10);
+  auto* never = sets.lookupById(sets.anyOf({}));
+  auto* both = sets.lookupById(sets.allOf({1, 2}));
+  auto* other = sets.lookupById(sets.allOf({3, 4}));
+  auto* either = sets.lookupById(sets.anyOf({1, 3}));
+  auto* withBoth = sets.merge(either, both);
+  EXPECT_EQ(withBoth, sets.lookupById(sets.anyOf({1, 3, both->id})));
+  EXPECT_EQ(sets.merge(both, withBoth), withBoth);
+  EXPECT_EQ(sets.merge(both, both), both);
+  EXPECT_EQ(sets.merge(never, both), both);
+  EXPECT_EQ(
+      sets.merge(both, other),
+      sets.lookupById(sets.anyOf({both->id, other->id})));
+  EXPECT_EQ(
+      sets.merge(SetU32::from({0}), both),
+      sets.lookupById(sets.anyOf({0, both->id})));
+
+  UsetsMerge queue(sets);
+  const auto fact = Id::lowest();
+  queue.addUset(fact, both);
+  EXPECT_EQ(queue.addUsetAndMerge(fact, either), withBoth);
+  queue.clear();
+}
+
 TEST(OwnershipTest, AlwaysSelectedUnitRepresentsUnrestrictedOwnership) {
   constexpr UnitId kAlwaysSelected = 0;
   constexpr UnitId kAlternativeA = 1;

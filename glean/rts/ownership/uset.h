@@ -243,8 +243,8 @@ struct Usets {
     }
   }
 
-  /** Compute the OR of two owners: AND() if either is AND(), otherwise
-   *  the union of two disjunctions.
+  /** Compute the OR of two owners by the rules of `make(Or, ...)`. Unlike
+   *  make(), the owners need no ID and the result is not promoted.
    *  May return one of the inputs if it already subsumes the other.
    *  The returned Uset has refs bumped by 1 (either via add() for a
    *  new set, or use() if an existing input was reused). */
@@ -255,33 +255,37 @@ struct Usets {
       use(always, 1);
       return always;
     }
+    SetU32 leftSingle;
+    SetU32 rightSingle;
+    const auto& l = orMembers(left, leftSingle);
+    const auto& r = orMembers(right, rightSingle);
     SetU32 set;
-    assert(left->exp.op == Or && right->exp.op == Or);
-    auto res = SetU32::merge(set, left->exp.set, right->exp.set);
+    auto res = SetU32::merge(set, l, r);
     if (res == &set) {
       return add(std::move(set), 1);
     } else {
-      auto& r = res == &left->exp.set ? left : right;
-      use(r, 1);
-      return r;
+      auto& owner = res == &l ? left : right;
+      use(owner, 1);
+      return owner;
     }
   }
 
-  /** Merge a bare SetU32 with a Uset (Op assumed Or, or AND()).  Same
-   *  return and ref-count semantics as the two-Uset merge above. */
+  /** OR a base fact's owner, given as a set of members, with a local
+   *  owner. Same rules and ref-count semantics as the two-Uset merge above. */
   Uset* merge(SetU32 left, Uset* right) {
     // OR(x, AND()) = AND()
     if (right->isAbsorbingFor(Or)) {
       use(right, 1);
       return right;
     }
+    SetU32 rightSingle;
+    const auto& r = orMembers(right, rightSingle);
     SetU32 set;
-    assert(right->exp.op == Or);
-    auto res = SetU32::merge(set, left, right->exp.set);
+    auto res = SetU32::merge(set, left, r);
     if (res == &set) {
       return add(std::move(set), 1);
     } else {
-      if (res == &right->exp.set) {
+      if (res == &r) {
         use(right, 1);
         return right;
       } else {
@@ -388,6 +392,20 @@ struct Usets {
 
  private:
   UsetId make(SetOp op, const std::vector<UsetId>& members);
+
+  /// The members `owner` adds when merge() puts it in an OR:
+  /// - an OR adds its own members: OR(OR(a, b), c) = OR(a, b, c);
+  /// - an AND stays whole, as one member that is its ID: OR(AND(a, b), c).
+  ///   An AND without an ID is promoted first, and the returned set is
+  ///   `single`, which then holds just that ID.
+  const SetU32& orMembers(Uset* owner, SetU32& single) {
+    if (owner->exp.op == Or) {
+      return owner->exp.set;
+    }
+    promote(owner);
+    single.append(owner->id);
+    return single;
+  }
 
   folly::F14FastSet<Uset*, Uset::Hash, Uset::Eq> usets;
   std::vector<Uset*> idIndex_;
