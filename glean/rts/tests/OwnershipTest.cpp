@@ -11,8 +11,8 @@
 #include "glean/rts/factset.h"
 #include "glean/rts/inventory.h"
 #include "glean/rts/ownership.h"
-#include "glean/rts/ownership/expression.h"
 #include "glean/rts/ownership/slice.h"
+#include "glean/rts/ownership/uset.h"
 
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -421,11 +421,10 @@ TEST(OwnershipTest, SliceTest) {
 
 TEST(OwnershipTest, EquivalentOwnershipExpressionsShareAnId) {
   Usets expressions(/* firstId */ 10);
-  OwnershipExpressionBuilder builder(expressions);
 
-  const auto first = builder.anyOf({2, 1, 2});
-  const auto second = builder.anyOf({1, 2});
-  const auto third = builder.anyOf({first, 1});
+  const auto first = expressions.anyOf({2, 1, 2});
+  const auto second = expressions.anyOf({1, 2});
+  const auto third = expressions.anyOf({first, 1});
 
   EXPECT_EQ(first, second);
   EXPECT_EQ(first, third);
@@ -439,12 +438,12 @@ TEST(OwnershipTest, AlwaysSelectedUnitRepresentsUnrestrictedOwnership) {
   constexpr UsetId kFirstExpression = 4;
 
   Usets expressions(kFirstExpression);
-  OwnershipExpressionBuilder builder(expressions);
-  const auto unrestrictedOwner = builder.anyOf({kAlwaysSelected});
-  const auto alternativeOwner = builder.anyOf({kAlternativeA, kAlternativeB});
-  const auto requiredOwner = builder.anyOf({kRequired});
+  const auto unrestrictedOwner = expressions.anyOf({kAlwaysSelected});
+  const auto alternativeOwner =
+      expressions.anyOf({kAlternativeA, kAlternativeB});
+  const auto requiredOwner = expressions.anyOf({kRequired});
   const auto constrainedOwner =
-      builder.allOf({alternativeOwner, requiredOwner});
+      expressions.allOf({alternativeOwner, requiredOwner});
 
   TestOwnership ownership(
       kFirstExpression,
@@ -466,19 +465,15 @@ TEST(OwnershipTest, AlwaysSelectedUnitRepresentsUnrestrictedOwnership) {
 TEST(OwnershipTest, SingletonOwnershipExpressionsPreserveVisibility) {
   constexpr UsetId kFirstExpression = 3;
   Usets expressions(kFirstExpression);
-  std::vector<UsetId> owners;
-  {
-    OwnershipExpressionBuilder builder(expressions);
-    const auto conjunction = builder.allOf({0, 1});
-    const auto disjunction = builder.anyOf({0, 1});
-    owners = {
-        builder.anyOf({conjunction}),
-        builder.allOf({disjunction}),
-        builder.anyOf({conjunction, 2}),
-        builder.allOf({disjunction, 2}),
-        builder.allOf({0}),
-        builder.anyOf({0})};
-  }
+  const auto conjunction = expressions.allOf({0, 1});
+  const auto disjunction = expressions.anyOf({0, 1});
+  std::vector<UsetId> owners = {
+      expressions.anyOf({conjunction}),
+      expressions.allOf({disjunction}),
+      expressions.anyOf({conjunction, 2}),
+      expressions.allOf({disjunction, 2}),
+      expressions.allOf({0}),
+      expressions.anyOf({0})};
   EXPECT_EQ(owners[4], owners[5]);
   const auto* singleton = expressions.lookupById(owners[4]);
   ASSERT_NE(singleton, nullptr);
@@ -520,21 +515,19 @@ TEST(OwnershipTest, SingletonOwnershipExpressionsPreserveVisibility) {
 TEST(OwnershipTest, OwnershipExpressionIdsRejectSentinels) {
   {
     Usets invalidRange(INVALID_USET);
-    OwnershipExpressionBuilder invalidBuilder(invalidRange);
-    EXPECT_THROW(invalidBuilder.anyOf({0}), std::runtime_error);
+    EXPECT_THROW(invalidRange.anyOf({0}), std::runtime_error);
     EXPECT_EQ(invalidRange.getNextId(), INVALID_USET);
     EXPECT_EQ(invalidRange.statistics().promoted, 0);
   }
 
   constexpr UsetId kLastExpression = SPECIAL_USET - 1;
   Usets expressions(kLastExpression);
-  OwnershipExpressionBuilder builder(expressions);
-  const auto owner = builder.anyOf({0});
+  const auto owner = expressions.anyOf({0});
   ASSERT_EQ(owner, kLastExpression);
 
-  EXPECT_THROW(builder.anyOf({1}), std::runtime_error);
+  EXPECT_THROW(expressions.anyOf({1}), std::runtime_error);
   EXPECT_EQ(expressions.getNextId(), SPECIAL_USET);
-  EXPECT_EQ(builder.anyOf({0}), owner);
+  EXPECT_EQ(expressions.anyOf({0}), owner);
   ASSERT_EQ(expressions.statistics().promoted, 1);
 
   TestOwnership ownership(

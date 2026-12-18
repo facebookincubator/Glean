@@ -7,7 +7,6 @@
  */
 
 #include "glean/rts/ownership/acl.h"
-#include "glean/rts/ownership/expression.h"
 #include "glean/rts/timer.h"
 
 #include <folly/container/F14Map.h>
@@ -54,11 +53,11 @@ std::vector<std::vector<UnitId>> DirectoryACLRules::match(
 }
 
 ACLExpressionBuilder::ACLExpressionBuilder(Usets& usets, UnitId publicUnit)
-    : expressionBuilder_(usets), publicUnit_(publicUnit) {
+    : expressions_(usets), publicUnit_(publicUnit) {
   if (publicUnit_ >= usets.getFirstId()) {
     throw std::runtime_error("public unit must precede ownership expressions");
   }
-  publicOwner_ = expressionBuilder_.anyOf({publicUnit_});
+  publicOwner_ = expressions_.anyOf({publicUnit_});
 }
 
 UsetId ACLExpressionBuilder::ownerForPathExpression(
@@ -110,8 +109,8 @@ UsetId ACLExpressionBuilder::combine(
   if (normalized.empty()) {
     return op == Or ? INVALID_USET : publicOwner_;
   }
-  return op == Or ? expressionBuilder_.anyOf(normalized)
-                  : expressionBuilder_.allOf(normalized);
+  return op == Or ? expressions_.anyOf(normalized)
+                  : expressions_.allOf(normalized);
 }
 
 namespace {
@@ -122,7 +121,6 @@ namespace {
 folly::F14FastMap<UnitId, UsetId> buildUnitACLMap(
     Usets& usets,
     const std::vector<UnitACLAssignment>& assignments) {
-  OwnershipExpressionBuilder expressions(usets);
   folly::F14FastMap<UnitId, UsetId> unitACLMap;
   unitACLMap.reserve(assignments.size());
 
@@ -137,14 +135,14 @@ folly::F14FastMap<UnitId, UsetId> buildUnitACLMap(
       if (levelGroups.empty()) {
         continue;
       }
-      orSetIds.push_back(expressions.anyOf(levelGroups));
+      orSetIds.push_back(usets.anyOf(levelGroups));
     }
 
     if (orSetIds.empty()) {
       continue;
     }
 
-    unitACLMap[assignment.unitId] = expressions.allOf(orSetIds);
+    unitACLMap[assignment.unitId] = usets.allOf(orSetIds);
   }
 
   return unitACLMap;
@@ -163,7 +161,6 @@ void augmentOwnershipWithACL(
   auto& usets = ownership.sets_;
   auto& facts = ownership.facts_;
   const auto firstSetId = usets.getFirstId();
-  OwnershipExpressionBuilder expressions(usets);
 
   auto unitACLMap = buildUnitACLMap(usets, assignments);
 
@@ -266,7 +263,7 @@ void augmentOwnershipWithACL(
     // Create AND(existingOwner, aclCnf1, aclCnf2, ...)
     std::vector<UsetId> andMembers = {ownerUsetId};
     andMembers.insert(andMembers.end(), aclCnfIds.begin(), aclCnfIds.end());
-    const auto augmentedOwner = expressions.allOf(andMembers);
+    const auto augmentedOwner = usets.allOf(andMembers);
 
     augmentCache[originalOwner] = augmentedOwner;
     ownerUsetId = augmentedOwner;

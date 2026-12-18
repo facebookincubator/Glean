@@ -31,7 +31,7 @@
 #include "glean/rocksdb/rocksdb.h"
 #include "glean/rts/cache.h"
 #include "glean/rts/ffi.h"
-#include "glean/rts/ownership/expression.h"
+#include "glean/rts/ownership/uset.h"
 #include "glean/rts/stacked.h"
 #include "glean/storage/common.h"
 
@@ -433,7 +433,7 @@ TEST_F(DatabaseImplTest, ReopenedOwnerSetsKeepTheirOperation) {
   commitThreeFacts();
   database_->addOwnership({{bytes("a.cpp"), {}}, {bytes("b.cpp"), {}}});
   rts::Usets sets(2);
-  const auto conjunction = rts::OwnershipExpressionBuilder(sets).allOf({0, 1});
+  const auto conjunction = sets.allOf({0, 1});
   rts::ComputedOwnership ownership(std::move(sets), {});
   database_->storeOwnership(rts::OwnershipKind::Visibility, ownership);
 

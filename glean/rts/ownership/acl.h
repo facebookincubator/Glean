@@ -9,7 +9,6 @@
 #pragma once
 
 #include "glean/rts/ownership.h"
-#include "glean/rts/ownership/expression.h"
 #include "glean/rts/ownership/uset.h"
 
 #include <string>
@@ -82,7 +81,7 @@ class ACLExpressionBuilder {
  private:
   UsetId combine(SetOp op, const std::vector<UsetId>& owners);
 
-  OwnershipExpressionBuilder expressionBuilder_;
+  Usets& expressions_;
   UnitId publicUnit_;
   UsetId publicOwner_;
 };

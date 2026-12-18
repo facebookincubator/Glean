@@ -198,6 +198,16 @@ struct Usets {
     return p;
   }
 
+  /// Combine non-empty lists of units and promoted expressions. Flatten
+  /// matching operators and remove duplicates before assigning an ID.
+  UsetId anyOf(const std::vector<UsetId>& members) {
+    return make(Or, members);
+  }
+
+  UsetId allOf(const std::vector<UsetId>& members) {
+    return make(And, members);
+  }
+
   /// Intern a non-empty expression and return its promoted ID.
   /// Its members and operation are preserved; promotion keeps it alive.
   UsetId intern(std::unique_ptr<Uset> expression) {
@@ -356,6 +366,8 @@ struct Usets {
   std::vector<SetExpr<MutableEliasFanoList>> toEliasFano(UsetId max);
 
  private:
+  UsetId make(SetOp op, const std::vector<UsetId>& members);
+
   folly::F14FastSet<Uset*, Uset::Hash, Uset::Eq> usets;
   std::vector<Uset*> idIndex_;
   Stats stats;

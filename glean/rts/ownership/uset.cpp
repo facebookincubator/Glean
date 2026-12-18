@@ -8,12 +8,43 @@
 
 #include "glean/rts/ownership/uset.h"
 
+#include <memory>
+#include <set>
+
 namespace facebook {
 namespace glean {
 namespace rts {
 
 SetExpr<Usets::MutableEliasFanoList> Uset::toEliasFano(UsetId max) const {
   return {exp.op, exp.set.toEliasFano(max)};
+}
+
+UsetId Usets::make(SetOp op, const std::vector<UsetId>& members) {
+  CHECK(!members.empty());
+
+  // Flatten matching operators and remove duplicates:
+  // OR(a, OR(a, b)) becomes OR(a, b).
+  std::set<UsetId> normalized;
+  for (const auto member : members) {
+    const auto* child = lookupById(member);
+    if (child && child->exp.op == op) {
+      child->exp.set.foreach([&](UsetId id) { normalized.insert(id); });
+    } else {
+      normalized.insert(member);
+    }
+  }
+
+  // AND(x) = OR(x) = x. Reuse an expression's ID; a bare unit needs
+  // an expression ID of its own, so store it as OR(unit).
+  if (normalized.size() == 1) {
+    const auto member = *normalized.begin();
+    if (lookupById(member)) {
+      return member;
+    }
+    op = Or;
+  }
+
+  return intern(std::make_unique<Uset>(SetU32::from(normalized), op, 1));
 }
 
 std::vector<SetExpr<Usets::MutableEliasFanoList>> Usets::toEliasFano(
