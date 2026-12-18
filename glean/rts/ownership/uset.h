@@ -107,6 +107,16 @@ struct Uset {
     return id != INVALID_USET;
   }
 
+  /// OR() for OR and AND() for AND: op(x, identity) = x.
+  bool isIdentityFor(SetOp op) const {
+    return exp.set.empty() && exp.op == op;
+  }
+
+  /// AND() for OR and OR() for AND: op(x, absorbing) = absorbing.
+  bool isAbsorbingFor(SetOp op) const {
+    return exp.set.empty() && exp.op != op;
+  }
+
   /**
    * Generic pointer used temporarily for a variety of things - it is much
    * faster than a F14FastMap<Uset *, T>.
@@ -198,8 +208,8 @@ struct Usets {
     return p;
   }
 
-  /// Combine non-empty lists of units and promoted expressions. Flatten
-  /// matching operators and remove duplicates before assigning an ID.
+  /// Combine units and already simplified expressions. OR() is false and
+  /// AND() is true. Both have real IDs, distinct from an absent owner.
   UsetId anyOf(const std::vector<UsetId>& members) {
     return make(Or, members);
   }
@@ -208,10 +218,9 @@ struct Usets {
     return make(And, members);
   }
 
-  /// Intern a non-empty expression and return its promoted ID.
+  /// Intern an expression and return its promoted ID.
   /// Its members and operation are preserved; promotion keeps it alive.
   UsetId intern(std::unique_ptr<Uset> expression) {
-    CHECK_NE(expression->exp.set.size(), 0);
     auto* canonical = add(std::move(expression));
     promote(canonical);
     return canonical->id;
@@ -234,13 +243,20 @@ struct Usets {
     }
   }
 
-  /** Compute the union of two Usets that share the same SetOp.
+  /** Compute the OR of two owners: AND() if either is AND(), otherwise
+   *  the union of two disjunctions.
    *  May return one of the inputs if it already subsumes the other.
    *  The returned Uset has refs bumped by 1 (either via add() for a
    *  new set, or use() if an existing input was reused). */
   Uset* merge(Uset* left, Uset* right) {
+    // OR(x, AND()) = AND(). OR() needs no case: it adds nothing to a union.
+    if (left->isAbsorbingFor(Or) || right->isAbsorbingFor(Or)) {
+      auto* always = left->isAbsorbingFor(Or) ? left : right;
+      use(always, 1);
+      return always;
+    }
     SetU32 set;
-    assert(left->exp.op == right->exp.op);
+    assert(left->exp.op == Or && right->exp.op == Or);
     auto res = SetU32::merge(set, left->exp.set, right->exp.set);
     if (res == &set) {
       return add(std::move(set), 1);
@@ -251,9 +267,14 @@ struct Usets {
     }
   }
 
-  /** Merge a bare SetU32 with a Uset (Op assumed Or).  Same return
-   *  and ref-count semantics as the two-Uset merge above. */
+  /** Merge a bare SetU32 with a Uset (Op assumed Or, or AND()).  Same
+   *  return and ref-count semantics as the two-Uset merge above. */
   Uset* merge(SetU32 left, Uset* right) {
+    // OR(x, AND()) = AND()
+    if (right->isAbsorbingFor(Or)) {
+      use(right, 1);
+      return right;
+    }
     SetU32 set;
     assert(right->exp.op == Or);
     auto res = SetU32::merge(set, left, right->exp.set);

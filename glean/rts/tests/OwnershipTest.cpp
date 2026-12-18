@@ -442,6 +442,60 @@ TEST(OwnershipTest, EquivalentOwnershipExpressionsShareAnId) {
   EXPECT_EQ(first, third);
 }
 
+TEST(OwnershipTest, EmptyExpressionsAreBooleanConstants) {
+  Usets sets(10);
+  const auto always = sets.allOf({});
+  const auto never = sets.anyOf({});
+  const auto either = sets.anyOf({1, 2});
+  const auto both = sets.allOf({1, 2});
+  EXPECT_NE(always, never);
+  EXPECT_EQ(sets.allOf({always, either, either}), either);
+  EXPECT_EQ(sets.anyOf({both, never, both}), both);
+  EXPECT_EQ(sets.allOf({both, never}), never);
+  EXPECT_EQ(sets.anyOf({either, always}), always);
+  EXPECT_EQ(sets.anyOf({never, never}), never);
+  EXPECT_EQ(sets.allOf({always, always}), always);
+  EXPECT_EQ(sets.anyOf({never, either, 2}), either);
+  EXPECT_EQ(sets.allOf({both, 1, always}), both);
+  EXPECT_EQ(sets.size(), 4);
+}
+
+TEST(OwnershipTest, ConstantsDoNotDependOnTheSliceOrItsMode) {
+  Usets sets(0);
+  const auto always = sets.allOf({});
+  const auto never = sets.anyOf({});
+  TestOwnership ownership(
+      0, sets.toEliasFano(sets.getNextId()), {always, never});
+  for (bool exclude : {false, true}) {
+    const auto selected = slice(ownership, Slices({}), {}, exclude);
+    EXPECT_TRUE(selected->visible(always));
+    EXPECT_FALSE(selected->visible(never));
+  }
+}
+
+TEST(OwnershipTest, PropagationTreatsTheConstantsAsTrueAndFalse) {
+  Usets sets(10);
+  auto* always = sets.lookupById(sets.allOf({}));
+  auto* never = sets.lookupById(sets.anyOf({}));
+  auto* either = sets.lookupById(sets.anyOf({1, 3}));
+  EXPECT_EQ(sets.merge(always, either), always);
+  EXPECT_EQ(sets.merge(either, always), always);
+  EXPECT_EQ(sets.merge(never, either), either);
+  EXPECT_EQ(sets.merge(either, never), either);
+  EXPECT_EQ(sets.merge(always, never), always);
+  EXPECT_EQ(sets.merge(never, never), never);
+  EXPECT_EQ(sets.merge(SetU32::from({0}), always), always);
+
+  UsetsMerge queue(sets);
+  const auto fact = Id::lowest();
+  queue.addUset(fact, never);
+  EXPECT_EQ(queue.addUsetAndMerge(fact, either), either);
+  queue.addUset(fact, either);
+  EXPECT_EQ(queue.addUsetAndMerge(fact, always), always);
+  queue.clear();
+  EXPECT_EQ(sets.lookupById(always->id), always);
+}
+
 TEST(OwnershipTest, AlwaysSelectedUnitRepresentsUnrestrictedOwnership) {
   constexpr UnitId kAlwaysSelected = 0;
   constexpr UnitId kAlternativeA = 1;

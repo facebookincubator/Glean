@@ -395,6 +395,10 @@ class SetU32 {
   Sizes sizes() const;
   Sizes capacities() const;
   size_t bytes() const;
+  // Only non-empty blocks have headers.
+  bool empty() const {
+    return hdrs.empty();
+  }
   size_t size() const;
   uint32_t upper() const;
 

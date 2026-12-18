@@ -429,6 +429,37 @@ TEST_F(DatabaseImplTest, GetUsetReadsOnlyTheStoredValue) {
   EXPECT_EQ(rts::SetU32::to(stored->set), members);
 }
 
+TEST_F(DatabaseImplTest, EmptyOwnershipExpressionsSurviveReopening) {
+  commitThreeFacts();
+  rts::Usets sets(database_->getOwnership()->nextSetId());
+  const auto always = sets.allOf({});
+  const auto never = sets.anyOf({});
+  rts::ComputedOwnership ownership(
+      std::move(sets),
+      {{startingId(), always},
+       {startingId() + 1, never},
+       {startingId() + 2, rts::INVALID_USET}});
+  database_->storeOwnership(rts::OwnershipKind::Visibility, ownership);
+
+  database_.reset();
+  database_ = openDatabase(db::Mode::ReadWrite, startingId(), kVersion);
+  EXPECT_EQ(database_->getOwner(startingId()), always);
+  EXPECT_EQ(database_->getOwner(startingId() + 1), never);
+  EXPECT_EQ(database_->getOwner(startingId() + 2), rts::INVALID_USET);
+  auto stored = database_->getOwnership();
+  const auto storedTrue = stored->getUset(always);
+  const auto storedFalse = stored->getUset(never);
+  ASSERT_TRUE(storedTrue && storedFalse);
+  EXPECT_EQ(storedTrue->op, rts::And);
+  EXPECT_EQ(storedFalse->op, rts::Or);
+  EXPECT_TRUE(storedTrue->set.empty());
+  EXPECT_TRUE(storedFalse->set.empty());
+  rts::Uset conjunction(rts::SetU32{}, rts::And, 0);
+  rts::Uset disjunction(rts::SetU32{}, rts::Or, 0);
+  EXPECT_EQ(stored->lookupSet(&conjunction), always);
+  EXPECT_EQ(stored->lookupSet(&disjunction), never);
+}
+
 TEST_F(DatabaseImplTest, ReopenedOwnerSetsKeepTheirOperation) {
   commitThreeFacts();
   database_->addOwnership({{bytes("a.cpp"), {}}, {bytes("b.cpp"), {}}});

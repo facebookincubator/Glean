@@ -20,13 +20,21 @@ SetExpr<Usets::MutableEliasFanoList> Uset::toEliasFano(UsetId max) const {
 }
 
 UsetId Usets::make(SetOp op, const std::vector<UsetId>& members) {
-  CHECK(!members.empty());
-
-  // Flatten matching operators and remove duplicates:
-  // OR(a, OR(a, b)) becomes OR(a, b).
   std::set<UsetId> normalized;
   for (const auto member : members) {
     const auto* child = lookupById(member);
+
+    // AND(x, AND()) = x       OR(x, OR()) = x
+    // AND(x, OR())  = OR()    OR(x, AND()) = AND()
+    if (child && child->isAbsorbingFor(op)) {
+      return member;
+    }
+    if (child && child->isIdentityFor(op)) {
+      continue;
+    }
+
+    // Flatten matching operators and remove duplicates:
+    // OR(a, OR(a, b)) becomes OR(a, b).
     if (child && child->exp.op == op) {
       child->exp.set.foreach([&](UsetId id) { normalized.insert(id); });
     } else {

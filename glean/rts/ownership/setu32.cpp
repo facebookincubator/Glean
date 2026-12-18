@@ -446,9 +446,9 @@ SetU32::merge(SetU32& result, const SetU32& left, const SetU32& right) {
 }
 
 SetU32::MutableEliasFanoList SetU32::toEliasFano(uint32_t upperBound) const {
-  auto max = this->upper();
-  // upperBound is a check only, to catch garbage before we store it
-  CHECK_LT(max, upperBound);
+  // An empty expression has no largest member, including when upperBound is 0.
+  const auto max = empty() ? 0 : upper();
+  CHECK(empty() || max < upperBound);
   size_t size = this->size();
   folly::compression::EliasFanoEncoder<uint32_t, uint32_t> encoder(size, max);
 
