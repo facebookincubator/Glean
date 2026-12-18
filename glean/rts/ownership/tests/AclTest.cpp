@@ -196,8 +196,8 @@ TEST(DirectoryACLRulesTest, RulesMatchWholePathComponents) {
 
 TEST(DirectoryACLRulesTest, TrailingSeparatorsMatchWholePathComponents) {
   const DirectoryACLRules rules({{"alpha/", {kAlpha}}});
-  const std::vector<std::vector<UnitId>> restricted{{kAlpha}};
-  const std::vector<std::vector<UnitId>> publicPath;
+  const Conjunction<Disjunction<UnitId>> restricted{{kAlpha}};
+  const Conjunction<Disjunction<UnitId>> publicPath;
 
   EXPECT_EQ(rules.match("alpha"), restricted);
   EXPECT_EQ(rules.match("alpha/a.cpp"), restricted);

@@ -11,6 +11,7 @@
 #include "glean/rts/ownership.h"
 #include "glean/rts/ownership/uset.h"
 
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,12 +27,31 @@ struct ACLConfigEntry {
   std::vector<UsetId> groupUsetIds;
 };
 
-/// A directory prefix and the alternative accessibility group units it allows.
+/// `members` combined by `op`. An AND holds when all of its members hold,
+/// and an OR when any one does, so an empty AND always holds and an empty OR
+/// never does.
+template <SetOp op, typename T>
+struct Combination {
+  Combination() = default;
+  /* implicit */ Combination(std::initializer_list<T> members)
+      : members(members) {}
+
+  bool operator==(const Combination&) const = default;
+
+  std::vector<T> members;
+};
+
+template <typename T>
+using Conjunction = Combination<And, T>;
+
+template <typename T>
+using Disjunction = Combination<Or, T>;
+
+/// A directory prefix and the accessibility group units it allows.
 /// A path matches a rule when it equals the prefix or starts with prefix + "/".
-/// All directory rules matching a path must be satisfied.
 struct DirectoryACLRule {
   std::string directory;
-  std::vector<UnitId> groups;
+  Disjunction<UnitId> groups;
 };
 
 /// The directory rules of a database, with trailing separators normalized and
@@ -40,10 +60,8 @@ class DirectoryACLRules {
  public:
   explicit DirectoryACLRules(std::vector<DirectoryACLRule> rules);
 
-  /// The groups of every rule whose directory contains `path`, innermost
-  /// directory first. A caller must satisfy all of them, so nothing relies
-  /// on that order.
-  std::vector<std::vector<UnitId>> match(std::string_view path) const;
+  /// The rules of every directory that contains `path`.
+  Conjunction<Disjunction<UnitId>> match(std::string_view path) const;
 
  private:
   std::vector<DirectoryACLRule> rules_;
@@ -57,12 +75,10 @@ struct UnitACLAssignment {
   std::vector<std::vector<UsetId>> levels;
 };
 
-/// The AND of `disjunctions`, each the OR of its members:
-/// allOfAnyOf(usets, {{A, B}, {C}}) means (A OR B) AND C. With no
-/// disjunctions this is AND(), which is true; an empty one makes it OR().
+/// The expression for `conjunction`, built in `usets`.
 UsetId allOfAnyOf(
     Usets& usets,
-    const std::vector<std::vector<UsetId>>& disjunctions);
+    const Conjunction<Disjunction<UsetId>>& conjunction);
 
 /// Augment computed ownership with ACL constraints.
 ///

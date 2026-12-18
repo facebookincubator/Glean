@@ -30,9 +30,9 @@ DirectoryACLRules::DirectoryACLRules(std::vector<DirectoryACLRule> rules)
   });
 }
 
-std::vector<std::vector<UnitId>> DirectoryACLRules::match(
+Conjunction<Disjunction<UnitId>> DirectoryACLRules::match(
     std::string_view path) const {
-  std::vector<std::vector<UnitId>> matching;
+  Conjunction<Disjunction<UnitId>> matching;
   for (auto prefix = path;;) {
     auto rule = std::lower_bound(
         rules_.begin(),
@@ -42,7 +42,7 @@ std::vector<std::vector<UnitId>> DirectoryACLRules::match(
           return std::string_view(candidate.directory) < directory;
         });
     for (; rule != rules_.end() && rule->directory == prefix; ++rule) {
-      matching.push_back(rule->groups);
+      matching.members.push_back(rule->groups);
     }
     const auto slash = prefix.rfind('/');
     if (slash == std::string_view::npos) {
@@ -54,11 +54,11 @@ std::vector<std::vector<UnitId>> DirectoryACLRules::match(
 
 UsetId allOfAnyOf(
     Usets& usets,
-    const std::vector<std::vector<UsetId>>& disjunctions) {
+    const Conjunction<Disjunction<UsetId>>& conjunction) {
   std::vector<UsetId> members;
-  members.reserve(disjunctions.size());
-  for (const auto& disjunction : disjunctions) {
-    members.push_back(usets.anyOf(disjunction));
+  members.reserve(conjunction.members.size());
+  for (const auto& disjunction : conjunction.members) {
+    members.push_back(usets.anyOf(disjunction.members));
   }
   return usets.allOf(members);
 }
