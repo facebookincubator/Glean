@@ -419,6 +419,18 @@ TEST(OwnershipTest, SliceTest) {
   checkVisibility(ownership, firstUsetId, numSets, {0, 1, 2}, false);
 }
 
+TEST(OwnershipTest, SparseMergeBecomesDenseAfterOneSideRunsOut) {
+  std::set<uint32_t> low;
+  for (uint32_t i = 0; i < 31; ++i) {
+    low.insert(i);
+  }
+  SetU32 merged;
+  SetU32::merge(merged, SetU32::from(low), SetU32::from({31}));
+  std::set<uint32_t> expected = low;
+  expected.insert(31);
+  EXPECT_EQ(SetU32::to(merged), expected);
+}
+
 TEST(OwnershipTest, EquivalentOwnershipExpressionsShareAnId) {
   Usets expressions(/* firstId */ 10);
 

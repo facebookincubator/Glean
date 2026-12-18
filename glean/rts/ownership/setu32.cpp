@@ -341,8 +341,13 @@ void SetU32::appendMerge(SetU32::Block left, SetU32::Block right) {
         set.sparse.insert(set.sparse.end(), ls, ls + ln);
         set.sparse.insert(set.sparse.end(), rs, rs + rn);
       } else {
-        const auto dense =
-            Bits256(&*(set.sparse.end() - n), n).with(&*ls, ln).with(&*rs, rn);
+        auto dense = Bits256(&*(set.sparse.end() - n), n);
+        if (ln) {
+          dense = dense.with(&*ls, ln);
+        }
+        if (rn) {
+          dense = dense.with(&*rs, rn);
+        }
         set.hdrs.push_back(Hdr::dense(id));
         set.dense.push_back(dense);
         set.sparse.resize(set.sparse.size() - n);
