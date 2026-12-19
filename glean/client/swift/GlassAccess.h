@@ -18,28 +18,30 @@ class GlassAccess : public IGlassAccess {
   explicit GlassAccess(const std::string& root);
   ~GlassAccess() override = default;
 
-  folly::coro::Task<std::optional<protocol::LocationList>> usrToDefinition(
+  folly::coro::movable_task<std::optional<protocol::LocationList>>
+  usrToDefinition(
       const std::string usr,
       const std::optional<std::string> revision = std::nullopt) override;
 
  protected:
-  folly::coro::Task<std::optional<protocol::LocationList>> handleUSR(
+  folly::coro::movable_task<std::optional<protocol::LocationList>> handleUSR(
       const std::string usr,
       const std::optional<std::string> revision,
       std::string msg);
-  folly::coro::Task<std::optional<protocol::LocationList>> handleUSRHash(
+  folly::coro::movable_task<std::optional<protocol::LocationList>>
+  handleUSRHash(
       const std::string usr,
       const std::optional<std::string> revision,
       std::string msg);
   protocol::LocationList convertUSRSymbolDefinitionToLocations(
       const ::glean::USRSymbolDefinition& definition) const;
   template <typename T>
-  folly::coro::Task<std::optional<T>> runGlassMethod(
+  folly::coro::movable_task<std::optional<T>> runGlassMethod(
       const std::string method,
       std::string msg,
-      folly::Function<folly::coro::Task<T>()> f);
+      folly::Function<folly::coro::movable_task<T>()> f);
 
-  folly::coro::Task<void> warmUpConnection();
+  folly::coro::movable_task<void> warmUpConnection();
   std::unique_ptr<apache::thrift::Client<::glean::GlassService>> client;
 
  private:

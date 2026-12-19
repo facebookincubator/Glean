@@ -81,8 +81,8 @@ class JsonServer {
 
  private:
   void processInput(std::istream& input);
-  folly::coro::Task<void> processOutput(std::ostream& output);
-  folly::coro::Task<void> processRequest(
+  folly::coro::movable_task<void> processOutput(std::ostream& output);
+  folly::coro::movable_task<void> processRequest(
       const std::string& requestStr,
       std::ostream& output);
   FRIEND_TEST(JsonServerTest, USRToDefinitionRequest);
@@ -97,7 +97,7 @@ class JsonServer {
   std::unique_ptr<folly::coro::CancellableAsyncScope> asyncScope_;
   std::string serverMode_; // Mode determined at startup (production/test)
 
-  folly::coro::Task<void> handleUSRToDefinitionRequest(
+  folly::coro::movable_task<void> handleUSRToDefinitionRequest(
       const folly::dynamic& id,
       const std::string& usr,
       const std::optional<std::string>& revision,

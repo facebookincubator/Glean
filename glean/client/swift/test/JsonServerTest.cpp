@@ -39,14 +39,15 @@ class JsonServerTest : public ::testing::Test {
             "s:12IGFriendsMap0aB4ViewC03mapC0So05MKMapC0CvgAFyXEfU_ADL_AFvp",
             testing::_))
         .WillByDefault(
-            [defaultLocations]()
-                -> folly::coro::Task<std::optional<protocol::LocationList>> {
+            [defaultLocations]() -> folly::coro::movable_task<
+                                     std::optional<protocol::LocationList>> {
               co_return defaultLocations;
             });
 
     ON_CALL(*mockGlassAccess_, usrToDefinition("unknown_usr", testing::_))
         .WillByDefault(
-            []() -> folly::coro::Task<std::optional<protocol::LocationList>> {
+            []() -> folly::coro::movable_task<
+                     std::optional<protocol::LocationList>> {
               co_return std::nullopt;
             });
 

@@ -22,7 +22,7 @@ const auto GlassTimeoutMs = 900;
 GlassAccess::GlassAccess(const std::string& root)
     : client(nullptr), hgRoot_(root) {}
 
-folly::coro::Task<std::optional<protocol::LocationList>>
+folly::coro::movable_task<std::optional<protocol::LocationList>>
 GlassAccess::usrToDefinition(
     const std::string usr,
     const std::optional<std::string> revision) {
@@ -38,7 +38,8 @@ GlassAccess::usrToDefinition(
   co_return co_await handleUSRHash(usr, revision, msg);
 }
 
-folly::coro::Task<std::optional<protocol::LocationList>> GlassAccess::handleUSR(
+folly::coro::movable_task<std::optional<protocol::LocationList>>
+GlassAccess::handleUSR(
     const std::string usr,
     const std::optional<std::string> revision,
     std::string msg) {
@@ -52,7 +53,7 @@ folly::coro::Task<std::optional<protocol::LocationList>> GlassAccess::handleUSR(
       co_await this->runGlassMethod<::glean::USRSymbolDefinition>(
           "usrToDefinition",
           msg,
-          [&]() -> folly::coro::Task<::glean::USRSymbolDefinition> {
+          [&]() -> folly::coro::movable_task<::glean::USRSymbolDefinition> {
             ::glean::RequestOptions ro;
             // Set revision if provided
             if (revision.has_value()) {
@@ -71,7 +72,7 @@ folly::coro::Task<std::optional<protocol::LocationList>> GlassAccess::handleUSR(
   co_return convertUSRSymbolDefinitionToLocations(result.value());
 }
 
-folly::coro::Task<std::optional<protocol::LocationList>>
+folly::coro::movable_task<std::optional<protocol::LocationList>>
 GlassAccess::handleUSRHash(
     const std::string usr,
     const std::optional<std::string> revision,
@@ -84,7 +85,7 @@ GlassAccess::handleUSRHash(
       co_await this->runGlassMethod<::glean::USRSymbolDefinition>(
           "clangUSRToDefinition",
           msg,
-          [&]() -> folly::coro::Task<::glean::USRSymbolDefinition> {
+          [&]() -> folly::coro::movable_task<::glean::USRSymbolDefinition> {
             ::glean::RequestOptions ro;
             // Set revision if provided
             if (revision.has_value()) {
@@ -136,10 +137,10 @@ protocol::LocationList GlassAccess::convertUSRSymbolDefinitionToLocations(
 }
 
 template <typename T>
-folly::coro::Task<std::optional<T>> GlassAccess::runGlassMethod(
+folly::coro::movable_task<std::optional<T>> GlassAccess::runGlassMethod(
     const std::string method,
     std::string msg,
-    folly::Function<folly::coro::Task<T>()> f) {
+    folly::Function<folly::coro::movable_task<T>()> f) {
   try {
     co_return std::make_optional(co_await f());
   } catch (::glean::ServerException& ex) {
@@ -162,7 +163,7 @@ folly::coro::Task<std::optional<T>> GlassAccess::runGlassMethod(
   co_return {};
 }
 
-folly::coro::Task<void> GlassAccess::warmUpConnection() {
+folly::coro::movable_task<void> GlassAccess::warmUpConnection() {
   facebook::glean::swift::Clock clock;
 
   LOG(INFO) << "Warming up Glass connection...";
@@ -173,7 +174,9 @@ folly::coro::Task<void> GlassAccess::warmUpConnection() {
 
     // Call the Glass service getStatus
     co_await this->runGlassMethod<fb303::cpp2::fb_status>(
-        "getStatus", msg, [&]() -> folly::coro::Task<fb303::cpp2::fb_status> {
+        "getStatus",
+        msg,
+        [&]() -> folly::coro::movable_task<fb303::cpp2::fb_status> {
           RpcOptions rpcOptions;
           rpcOptions.setTimeout(std::chrono::milliseconds(GlassTimeoutMs));
           co_return co_await client->co_getStatus(rpcOptions);

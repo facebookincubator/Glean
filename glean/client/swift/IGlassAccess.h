@@ -47,7 +47,7 @@ class IGlassAccess {
  public:
   virtual ~IGlassAccess() = default;
 
-  virtual folly::coro::Task<std::optional<protocol::LocationList>>
+  virtual folly::coro::movable_task<std::optional<protocol::LocationList>>
   usrToDefinition(
       const std::string usr,
       const std::optional<std::string> revision = std::nullopt) = 0;

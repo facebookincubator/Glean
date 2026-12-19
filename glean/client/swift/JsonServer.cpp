@@ -73,7 +73,8 @@ void JsonServer::processInput(std::istream& input) {
   running_ = false;
 }
 
-folly::coro::Task<void> JsonServer::processOutput(std::ostream& output) {
+folly::coro::movable_task<void> JsonServer::processOutput(
+    std::ostream& output) {
   while (running_) {
     RequestData request;
     // Use waitAndPop with timeout to allow checking running_ periodically
@@ -88,7 +89,7 @@ folly::coro::Task<void> JsonServer::processOutput(std::ostream& output) {
   co_return;
 }
 
-folly::coro::Task<void> JsonServer::processRequest(
+folly::coro::movable_task<void> JsonServer::processRequest(
     const std::string& requestStr,
     std::ostream& output) {
   facebook::glean::swift::Clock clock;
@@ -174,7 +175,7 @@ folly::coro::Task<void> JsonServer::processRequest(
   }
 }
 
-folly::coro::Task<void> JsonServer::handleUSRToDefinitionRequest(
+folly::coro::movable_task<void> JsonServer::handleUSRToDefinitionRequest(
     const folly::dynamic& id,
     const std::string& usr,
     const std::optional<std::string>& revision,

@@ -17,7 +17,7 @@ class GlassAccessMock : public IGlassAccess {
   ~GlassAccessMock() override = default;
 
   MOCK_METHOD(
-      folly::coro::Task<std::optional<protocol::LocationList>>,
+      folly::coro::movable_task<std::optional<protocol::LocationList>>,
       usrToDefinition,
       (const std::string usr, const std::optional<std::string> revision),
       (override));
