@@ -99,6 +99,24 @@ folly::Optional<T> readAdminValue(C& container, AdminId id) {
 
 namespace {
 
+template <typename C>
+folly::Optional<SetExpr<SetU32>>
+readOwnerSet(C& container, const typename C::Family& family, UsetId id) {
+  EncodedNat key(id);
+  folly::Optional<SetExpr<SetU32>> result;
+  container.get(family, key.byteRange(), [&](auto val) {
+    // EliasFano needs to be able to read 8 bytes past the end of
+    // the data, so we have to copy the bytes to add padding.
+    std::vector<uint8_t> padded(val.size() + 8, 0);
+    std::memcpy(padded.data(), val.data(), val.size());
+    binary::Input input(padded.data(), val.size());
+    const auto op = static_cast<SetOp>(input.trustedNat());
+    result =
+        SetExpr<SetU32>{op, SetU32::fromEliasFano(deserializeEliasFano(input))};
+  });
+  return result;
+}
+
 /// Write one expression into the selected ownership table.
 template <typename C>
 void putOwnerSet(
@@ -163,14 +181,24 @@ class OwnerSets {
     return existing ? existing->id : INVALID_USET;
   }
 
-  /** Writes `sets`, which were numbered from the counter's value or above
-   *  when they were computed. */
+  /// Writes new sets or verifies an identical batch already stored before
+  /// an interrupted fact-owner write.
   void commit(Usets&& sets, C& container) {
-    const auto id = sets.getFirstId();
-    if (id < next_) {
-      rts::error("can't store sets from {}: IDs up to {} are taken", id, next_);
+    const auto first = sets.getFirstId();
+    const auto upper = sets.getNextId();
+    if (first < next_) {
+      if (upper != next_) {
+        rts::error(
+            "can't store sets from {}: IDs up to {} are taken", first, next_);
+      }
+      sets.foreachPromoted([&](const Uset* uset) {
+        const auto stored = readOwnerSet(container, family_, uset->id);
+        if (!stored || !(*stored == uset->exp)) {
+          rts::error("can't store ownership set {}: ID is taken", uset->id);
+        }
+      });
+      return;
     }
-    const auto upper = static_cast<UsetId>(id + sets.size());
     auto writer = container.write();
     putOwnerSets<C>(writer, family_, sets, upper);
     VLOG(1) << "storeOwnership: writing sets (" << sets.size() << ")";
@@ -1717,23 +1745,7 @@ struct StoredOwnership : Ownership {
   }
 
   folly::Optional<SetExpr<SetU32>> getUset(UsetId id) override {
-    EncodedNat key(id);
-    folly::Optional<SetExpr<SetU32>> r;
-    if (db_->container_.get(storage_.sets, key.byteRange(), [&](auto val) {
-          // EliasFano needs to be able to read 8 bytes past the end of
-          // the data, so we have to copy the bytes to add padding.
-          const auto padded = hs::ffi::clone_array<uint8_t>(
-              reinterpret_cast<const uint8_t*>(val.data()), val.size(), 8);
-          binary::Input inp(padded.get(), val.size());
-          SetExpr<SetU32> exp;
-          exp.op = static_cast<SetOp>(inp.trustedNat());
-          exp.set = SetU32::fromEliasFano(deserializeEliasFano(inp));
-          r = exp;
-        })) {
-      return r;
-    } else {
-      return folly::none;
-    }
+    return readOwnerSet(db_->container_, storage_.sets, id);
   }
 
   std::unique_ptr<rts::OwnershipSetIterator> getSetIterator() override {

@@ -494,6 +494,54 @@ TEST_F(DatabaseImplTest, ReopenedOwnerSetsKeepTheirOperation) {
   rts::Uset disjunction(rts::SetU32::from({0, 1}), rts::Or, 0);
   EXPECT_EQ(stored->lookupSet(&sameConjunction), conjunction);
   EXPECT_EQ(stored->lookupSet(&disjunction), rts::INVALID_USET);
+
+  EXPECT_EQ(database_->getOwner(startingId()), rts::INVALID_USET);
+  rts::Usets retriedSets(2);
+  retriedSets.allOf({0, 1});
+  rts::ComputedOwnership retry(
+      std::move(retriedSets), {{startingId(), conjunction}});
+  database_->storeOwnership(rts::OwnershipKind::Visibility, retry);
+  EXPECT_EQ(database_->getOwner(startingId()), conjunction);
+  EXPECT_EQ(stored->nextSetId(), conjunction + 1);
+}
+
+TEST_F(DatabaseImplTest, RetriedOwnerSetsReadOnlyTheStoredValue) {
+  constexpr rts::UnitId kFirstUnit = rts::UnitId{1} << 30;
+  constexpr uint32_t kUnits = 8;
+  database_.reset();
+  temporaryDirectory_ = std::make_unique<folly::test::TemporaryDirectory>();
+  auto container = open(databasePath(), db::Mode::Create, {}, {});
+  database_ =
+      std::move(*container).openDatabase(startingId(), kFirstUnit, kVersion);
+  commitThreeFacts();
+  std::vector<std::string> names;
+  names.reserve(kUnits);
+  for (uint32_t i = 0; i < kUnits; ++i) {
+    names.push_back("unit" + std::to_string(i));
+  }
+  std::vector<db::Database::OwnershipSet> units;
+  units.reserve(kUnits);
+  std::set<uint32_t> members;
+  for (uint32_t i = 0; i < kUnits; ++i) {
+    units.push_back({bytes(names[i]), {}});
+    members.insert(kFirstUnit + i);
+  }
+  database_->addOwnership(units);
+  const auto firstSet = kFirstUnit + kUnits;
+  rts::Usets sets(firstSet);
+  const auto id = sets.intern(
+      std::make_unique<rts::Uset>(rts::SetU32::from(members), rts::Or, 0));
+  rts::ComputedOwnership ownership(std::move(sets), {});
+  database_->storeOwnership(rts::OwnershipKind::Visibility, ownership);
+
+  rts::Usets retriedSets(firstSet);
+  retriedSets.intern(
+      std::make_unique<rts::Uset>(rts::SetU32::from(members), rts::Or, 0));
+  rts::ComputedOwnership retry(std::move(retriedSets), {{startingId(), id}});
+  database_->storeOwnership(rts::OwnershipKind::Visibility, retry);
+
+  EXPECT_EQ(database_->getOwner(startingId()), id);
+  EXPECT_EQ(database_->getOwnership()->nextSetId(), id + 1);
 }
 
 TEST_F(DatabaseImplTest, AccessibilityMapPreservesIntervalsAndStatsOnReopen) {
