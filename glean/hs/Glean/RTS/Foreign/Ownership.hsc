@@ -14,7 +14,6 @@ module Glean.RTS.Foreign.Ownership
   , firstUsetId
   , Ownership
   , ComputedOwnership
-  , ComputedAccessibilityOwnership
   , computedOwnershipUnitCount
   , augmentWithACL
   , Slice
@@ -110,18 +109,6 @@ instance Object ComputedOwnership where
   wrap = ComputedOwnership
   unwrap (ComputedOwnership p) = p
   destroy = glean_computed_ownership_free
-
-newtype ComputedAccessibilityOwnership =
-  ComputedAccessibilityOwnership (ForeignPtr ComputedAccessibilityOwnership)
-
-instance Object ComputedAccessibilityOwnership where
-  wrap = ComputedAccessibilityOwnership
-  unwrap (ComputedAccessibilityOwnership p) = p
-  destroy = glean_computed_accessibility_ownership_free
-
-foreign import ccall unsafe "&glean_computed_accessibility_ownership_free"
-  glean_computed_accessibility_ownership_free
-  :: Destroy ComputedAccessibilityOwnership
 
 compute
   :: (CanLookup db, CanLookup base)

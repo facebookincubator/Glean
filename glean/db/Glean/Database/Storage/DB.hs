@@ -13,6 +13,7 @@ module Glean.Database.Storage.DB (
 
 import Control.Exception (bracketOnError, mask_)
 import Control.Monad
+import Data.ByteString (ByteString)
 import Data.Int
 import qualified Data.HashMap.Strict as HashMap
 import Data.List (unzip4)
@@ -153,19 +154,13 @@ instance DatabaseOps DB where
 
   registerACLUnits db _ names =
     unsafeWithForeignPtr (dbPtr db) $ \db_ptr ->
-    withMany nameEntry names $ \xs ->
-    let (name_ptrs, name_sizes) = unzip xs in
-    withArray name_ptrs $ \p_name_ptrs ->
-    withArray name_sizes $ \p_name_sizes -> do
+    withNameArrays names $ \count p_name_ptrs p_name_sizes -> do
       first <- invoke $ glean_rocksdb_register_units
         db_ptr
-        (fromIntegral $ length names)
+        count
         p_name_ptrs
         p_name_sizes
       return (UnitId first)
-    where
-      nameEntry name f =
-        unsafeWithBytes name (curry f)
 
   optimize db compact = withContainer db $ \s_ptr ->
     invoke $ glean_rocksdb_container_optimize s_ptr
@@ -188,10 +183,15 @@ instance DatabaseOps DB where
     unsafeWithForeignPtr (dbPtr db) $ \db_ptr ->
     construct $ invoke $ glean_rocksdb_get_ownership db_ptr
 
-  storeAccessibilityOwnership db _ ownership =
+  storeAccessibilityUnits db _ (UnitId first) names =
     unsafeWithForeignPtr (dbPtr db) $ \db_ptr ->
-    with ownership $ \ownership_ptr ->
-      invoke $ glean_rocksdb_store_accessibility_ownership db_ptr ownership_ptr
+    withNameArrays names $ \count p_name_ptrs p_name_sizes ->
+      invoke $ glean_rocksdb_store_accessibility_units
+        db_ptr
+        first
+        count
+        p_name_ptrs
+        p_name_sizes
 
   getAccessibilityOwnership db = mask_ $
     unsafeWithForeignPtr (dbPtr db) $ \db_ptr -> do
@@ -298,6 +298,17 @@ newtype Container = Container (Ptr Container)
 
 instance Static Container where
   destroyStatic = glean_rocksdb_container_free
+
+-- | Pass the names to a foreign function as their number, an array of
+-- pointers to them and an array of their sizes, valid during the call.
+withNameArrays
+  :: [ByteString] -> (CSize -> Ptr (Ptr ()) -> Ptr CSize -> IO a) -> IO a
+withNameArrays names f =
+  withMany (\name g -> unsafeWithBytes name (curry g)) names $ \entries ->
+  let (ptrs, sizes) = unzip entries in
+  withArray ptrs $ \p_ptrs ->
+  withArray sizes $ \p_sizes ->
+  f (fromIntegral $ length names) p_ptrs p_sizes
 
 withContainer :: DB -> (Container -> IO a) -> IO a
 withContainer db f = unsafeWithForeignPtr (dbPtr db) $
@@ -446,9 +457,12 @@ foreign import ccall safe glean_rocksdb_add_define_ownership
   -> Ptr DefineOwnership
   -> IO CString
 
-foreign import ccall safe glean_rocksdb_store_accessibility_ownership
+foreign import ccall safe glean_rocksdb_store_accessibility_units
   :: Ptr DB
-  -> Ptr ComputedAccessibilityOwnership
+  -> Word32
+  -> CSize
+  -> Ptr (Ptr ())
+  -> Ptr CSize
   -> IO CString
 
 foreign import ccall unsafe glean_rocksdb_get_accessibility_ownership

@@ -246,8 +246,15 @@ class CanLookup db => DatabaseOps db where
 
   storeOwnership :: db -> WriteLock w -> ComputedOwnership -> IO ()
 
-  storeAccessibilityOwnership
-    :: db -> WriteLock w -> ComputedAccessibilityOwnership -> IO ()
+  -- | Store the database's accessibility units, with consecutive IDs from
+  -- the given one. The units start with `public`, which opening a database
+  -- looks up; the others are the names of its ACL groups. A stacked
+  -- database's units start at the next accessibility ID of its base stack,
+  -- and other databases' units at zero. Accessibility expressions are
+  -- numbered after the units. Does nothing if the units are already stored,
+  -- so that an interrupted completion can be repeated.
+  storeAccessibilityUnits
+    :: db -> WriteLock w -> UnitId -> [ByteString] -> IO ()
 
   getAccessibilityOwnership :: db -> IO (Maybe Ownership)
 
@@ -318,7 +325,7 @@ instance DatabaseOps (Some DatabaseOps) where
   flush (Some db) = flush db
   computeOwnership (Some db) = computeOwnership db
   storeOwnership (Some db) = storeOwnership db
-  storeAccessibilityOwnership (Some db) = storeAccessibilityOwnership db
+  storeAccessibilityUnits (Some db) = storeAccessibilityUnits db
   getAccessibilityOwnership (Some db) = getAccessibilityOwnership db
   getOwnership (Some db) = getOwnership db
   getUnitId (Some db) = getUnitId db

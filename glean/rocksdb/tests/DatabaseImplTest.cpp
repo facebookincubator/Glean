@@ -127,12 +127,9 @@ void storeAccessibilityOwners(
     db::Database& database,
     rts::UnitId firstUnit,
     std::vector<std::pair<rts::Id, rts::UsetId>> facts) {
-  rts::ComputedAccessibilityOwnership ownership(
-      firstUnit,
-      {"public", "acl:alpha"},
-      rts::Usets(firstUnit + 2),
-      std::move(facts));
-  database.storeAccessibilityOwnership(ownership);
+  database.storeAccessibilityUnits(firstUnit, {"public", "acl:alpha"});
+  rts::ComputedOwnership ownership(rts::Usets(firstUnit + 2), std::move(facts));
+  database.storeOwnership(rts::OwnershipKind::Accessibility, ownership);
 }
 
 class DatabaseImplTest : public ::testing::Test {
@@ -575,57 +572,33 @@ TEST_F(DatabaseImplTest, AccessibilityMapPreservesIntervalsAndStatsOnReopen) {
   EXPECT_EQ(database_->getAccessibilityOwner(startingId() + 2), alphaUnit);
 }
 
-TEST_F(
-    DatabaseImplTest,
-    AccessibilityRejectsMisplacedUnitsWithoutChangingTables) {
-  commitThreeFacts();
-  const auto reject = [&](rts::ComputedAccessibilityOwnership ownership) {
-    EXPECT_THROW(
-        database_->storeAccessibilityOwnership(ownership), std::runtime_error);
-    EXPECT_EQ(database_->getAccessibilityOwnership(), nullptr);
-    auto& container = static_cast<impl::ContainerImpl&>(database_->container());
-    for (const auto* family :
-         {&impl::Family::accessibilityUnits,
-          &impl::Family::accessibilitySets,
-          &impl::Family::accessibilityOwners}) {
-      auto iter = container.read(*family);
-      iter.seek_first();
-      EXPECT_FALSE(iter.valid());
-    }
-  };
-
-  reject({0, {}, rts::Usets(0), {}});
-  reject({2, {"public"}, rts::Usets(1), {}});
-  reject({0, {"public"}, rts::Usets(2), {}});
-  reject({rts::INVALID_USET, {"public"}, rts::Usets(rts::INVALID_USET), {}});
-}
-
-TEST_F(DatabaseImplTest, AccessibilityRejectsIncompatibleRewrite) {
+// An interrupted completion is repeated: storing the units again leaves them
+// as they are, and the expressions and owners are stored again.
+TEST_F(DatabaseImplTest, AccessibilityCompletionCanBeRepeated) {
   commitThreeFacts();
   constexpr rts::UnitId publicUnit = 100;
-  storeAccessibilityOwners(
-      *database_,
-      publicUnit,
-      {{startingId(), publicUnit},
-       {database_->firstFreeId(), rts::INVALID_USET}});
+  constexpr rts::UnitId alphaUnit = publicUnit + 1;
+  const auto storeUnits = [&] {
+    database_->storeAccessibilityUnits(publicUnit, {"public", "acl:alpha"});
+  };
+  const auto storeOwners = [&] {
+    rts::Usets sets(publicUnit + 2);
+    const auto owner = sets.anyOf({alphaUnit});
+    rts::ComputedOwnership ownership(std::move(sets), {{startingId(), owner}});
+    database_->storeOwnership(rts::OwnershipKind::Accessibility, ownership);
+  };
+  storeUnits();
+  storeOwners();
 
-  EXPECT_THROW(
-      storeAccessibilityOwners(
-          *database_, publicUnit + 100, {{startingId(), publicUnit + 100}}),
-      std::runtime_error);
-  auto ownership = database_->getAccessibilityOwnership();
-  ASSERT_NE(ownership, nullptr);
-  EXPECT_EQ(ownership->getUnitId(bytes("public")), publicUnit);
-  EXPECT_EQ(ownership->getStats().num_owner_entries, 2);
-  EXPECT_EQ(database_->getAccessibilityOwner(startingId()), publicUnit);
-
-  ownership.reset();
   database_.reset();
-  database_ = openDatabase(db::Mode::ReadOnly, startingId(), kVersion);
-  EXPECT_EQ(database_->getAccessibilityOwner(startingId()), publicUnit);
+  database_ = openDatabase(db::Mode::ReadWrite, startingId(), kVersion);
+  storeUnits();
   EXPECT_EQ(
-      database_->getAccessibilityOwnership()->getUnitId(bytes("public")),
-      publicUnit);
+      database_->getAccessibilityOwnership()->nextSetId(), publicUnit + 3);
+  storeOwners();
+  EXPECT_EQ(database_->getAccessibilityOwner(startingId()), publicUnit + 2);
+  EXPECT_EQ(
+      database_->getAccessibilityOwnership()->nextSetId(), publicUnit + 3);
 }
 
 TEST_F(DatabaseImplTest, AccessibilityOwnersAppendWithoutReplacingOwners) {

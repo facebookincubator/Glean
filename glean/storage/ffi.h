@@ -148,9 +148,12 @@ const char* glean_rocksdb_store_ownership(
 
 const char* glean_rocksdb_get_ownership(Database* db, Ownership** ownership);
 
-const char* glean_rocksdb_store_accessibility_ownership(
+const char* glean_rocksdb_store_accessibility_units(
     Database* db,
-    ComputedAccessibilityOwnership* ownership);
+    uint32_t first_unit,
+    size_t count,
+    const void** units,
+    const size_t* unit_sizes);
 
 const char* glean_rocksdb_get_accessibility_ownership(
     Database* db,

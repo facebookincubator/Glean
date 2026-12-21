@@ -403,8 +403,9 @@ struct DatabaseCommon : Database {
       const OwnershipKindStorage<C>& storage,
       ComputedOwnership& ownership);
 
-  void storeAccessibilityOwnership(
-      ComputedAccessibilityOwnership& ownership) override;
+  void storeAccessibilityUnits(
+      UnitId firstUnit,
+      const std::vector<std::string>& units) override;
   UsetId getAccessibilityOwner(Id id) override;
   std::unique_ptr<Ownership> getAccessibilityOwnership() override;
 
@@ -530,25 +531,6 @@ struct DatabaseCommon : Database {
   /// The ID of the first accessibility unit, `public`, or zero when the DB
   /// stores no accessibility ownership.
   rts::UnitId readFirstAccessibilityUnit();
-
- private:
-  /// Validates the computed unit and expression ID ranges before storage:
-  /// - There must be at least one unit, numbered consecutively from
-  ///   firstUnitId_. Expressions must start immediately after the units, at
-  ///   firstUnitId_ + units_.size().
-  /// - If accessibility is already stored, the computed range's exclusive end
-  ///   (first expression ID + number of expressions) must equal the stored
-  ///   next_accessibility_id.
-  /// Throws if either check fails, before storeAccessibilityOwnership writes
-  /// any tables.
-  void validateAccessibilityIdRange(
-      const ComputedAccessibilityOwnership& ownership) const;
-
-  /// Writes the accessibility units and starts the accessibility ID counter
-  /// after them, with an empty cache of stored sets.
-  void storeAccessibilityUnits(
-      UnitId firstUnit,
-      const std::vector<std::string>& units);
 };
 
 template <typename C>
@@ -1233,31 +1215,13 @@ void DatabaseCommon<C>::storeComputedOwnership(
 }
 
 template <typename C>
-void DatabaseCommon<C>::validateAccessibilityIdRange(
-    const ComputedAccessibilityOwnership& ownership) const {
-  const auto firstSet = ownership.owners_.sets_.getFirstId();
-  if (ownership.units_.empty() || firstSet < ownership.firstUnitId_ ||
-      firstSet - ownership.firstUnitId_ != ownership.units_.size()) {
-    rts::error(
-        "invalid accessibility unit range: first unit {}, first set {}, {} units",
-        ownership.firstUnitId_,
-        firstSet,
-        ownership.units_.size());
-  }
-  const auto upper =
-      firstSet + static_cast<UsetId>(ownership.owners_.sets_.size());
-  if (next_accessibility_id != 0 && next_accessibility_id != upper) {
-    rts::error(
-        "incompatible accessibility ID range: stored {}, computed {}",
-        next_accessibility_id,
-        upper);
-  }
-}
-
-template <typename C>
 void DatabaseCommon<C>::storeAccessibilityUnits(
     UnitId firstUnit,
     const std::vector<std::string>& units) {
+  container_.requireOpen();
+  if (next_accessibility_id != 0) {
+    return;
+  }
   auto writer = container_.write();
   auto nextUnit = firstUnit;
   for (const auto& name : units) {
@@ -1277,15 +1241,6 @@ void DatabaseCommon<C>::storeAccessibilityUnits(
       AdminId::NEXT_ACCESSIBILITY_ID,
       next_accessibility_id,
       StoredUsets());
-}
-
-template <typename C>
-void DatabaseCommon<C>::storeAccessibilityOwnership(
-    ComputedAccessibilityOwnership& ownership) {
-  container_.requireOpen();
-  validateAccessibilityIdRange(ownership);
-  storeAccessibilityUnits(ownership.firstUnitId_, ownership.units_);
-  storeComputedOwnership(accessibilityStorage(), ownership.owners_);
 }
 
 template <typename C>

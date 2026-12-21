@@ -147,14 +147,23 @@ struct Database : rts::Lookup {
 
   /// Persist computed ownership of a kind: serializes promoted sets to
   /// Elias-Fano encoding and writes the fact→owner interval map, without
-  /// replacing an owner by INVALID_USET. Accessibility ownership must first
-  /// be stored with storeAccessibilityOwnership().
+  /// replacing an owner by INVALID_USET. Accessibility ownership needs its
+  /// units stored first with storeAccessibilityUnits().
   virtual void storeOwnership(
       rts::OwnershipKind kind,
       rts::ComputedOwnership& ownership) = 0;
 
-  virtual void storeAccessibilityOwnership(
-      rts::ComputedAccessibilityOwnership& ownership) = 0;
+  /// Store the database's accessibility units, with consecutive IDs from
+  /// `firstUnit`. The units start with `public`, which opening a database
+  /// looks up; the others are the names of its ACL groups. A stacked
+  /// database's units start at the base stack's next accessibility ID, so
+  /// that the IDs of different layers never overlap; other databases' units
+  /// start at zero. Accessibility expressions are numbered after the units.
+  /// Does nothing if the units are already stored, so that an interrupted
+  /// completion can be repeated.
+  virtual void storeAccessibilityUnits(
+      rts::UnitId firstUnit,
+      const std::vector<std::string>& units) = 0;
 
   virtual rts::UsetId getAccessibilityOwner(Id id) = 0;
 

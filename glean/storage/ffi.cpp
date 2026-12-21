@@ -295,10 +295,20 @@ const char* glean_rocksdb_get_ownership(Database* db, Ownership** ownership) {
   return ffi::wrap([=] { *ownership = db->getOwnership().release(); });
 }
 
-const char* glean_rocksdb_store_accessibility_ownership(
+const char* glean_rocksdb_store_accessibility_units(
     Database* db,
-    ComputedAccessibilityOwnership* ownership) {
-  return ffi::wrap([=] { db->storeAccessibilityOwnership(*ownership); });
+    uint32_t first_unit,
+    size_t count,
+    const void** units,
+    const size_t* unit_sizes) {
+  return ffi::wrap([=] {
+    std::vector<std::string> names;
+    names.reserve(count);
+    for (size_t i = 0; i < count; ++i) {
+      names.emplace_back(static_cast<const char*>(units[i]), unit_sizes[i]);
+    }
+    db->storeAccessibilityUnits(first_unit, names);
+  });
 }
 
 const char* glean_rocksdb_get_accessibility_ownership(
