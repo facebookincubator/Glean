@@ -975,6 +975,45 @@
     "key": {
       "declaration": {
         "variable": {
+          "key": { "name": { "key": "bar.quux.<lambda>.<locals>.a" } }
+        }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/core/declarations/bar/quux.py"
+      },
+      "span": { "length": 1, "start": 390 }
+    }
+  },
+  {
+    "key": {
+      "declaration": {
+        "variable": {
+          "key": { "name": { "key": "bar.quux.<lambda>.<locals>.b" } }
+        }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/core/declarations/bar/quux.py"
+      },
+      "span": { "length": 1, "start": 393 }
+    }
+  },
+  {
+    "key": {
+      "declaration": {
+        "variable": {
+          "key": { "name": { "key": "bar.quux.<lambda>.<locals>.c" } }
+        }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/core/declarations/bar/quux.py"
+      },
+      "span": { "length": 1, "start": 396 }
+    }
+  },
+  {
+    "key": {
+      "declaration": {
+        "variable": {
           "key": { "name": { "key": "bar.quux.Foo.func.<locals>.ex" } }
         }
       },
@@ -1125,6 +1164,17 @@
         "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/core/declarations/bar/__init__.py"
       },
       "span": { "length": 9, "start": 320 }
+    }
+  },
+  {
+    "key": {
+      "declaration": {
+        "variable": { "key": { "name": { "key": "foo.<lambda>.<locals>.x" } } }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/core/declarations/foo.py"
+      },
+      "span": { "length": 1, "start": 1508 }
     }
   },
   {
@@ -1323,6 +1373,23 @@
         "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/core/declarations/foo.py"
       },
       "span": { "length": 4, "start": 3787 }
+    }
+  },
+  {
+    "key": {
+      "declaration": {
+        "variable": {
+          "key": {
+            "name": {
+              "key": "foo.callable_return.<locals>.<lambda>.<locals>.x"
+            }
+          }
+        }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/core/declarations/foo.py"
+      },
+      "span": { "length": 1, "start": 2888 }
     }
   },
   {

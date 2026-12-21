@@ -330,6 +330,22 @@
   },
   {
     "key": {
+      "container": {
+        "func": { "key": { "name": { "key": "foo.callable_return" } } }
+      },
+      "declaration": {
+        "variable": {
+          "key": {
+            "name": {
+              "key": "foo.callable_return.<locals>.<lambda>.<locals>.x"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "key": {
       "container": { "func": { "key": { "name": { "key": "foo.foo_func" } } } },
       "declaration": {
         "cls": {
@@ -715,6 +731,36 @@
       "declaration": {
         "variable": {
           "key": { "name": { "key": "bar.quux.<comprehension>.x" } }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "container": { "module": { "key": { "name": { "key": "bar.quux" } } } },
+      "declaration": {
+        "variable": {
+          "key": { "name": { "key": "bar.quux.<lambda>.<locals>.a" } }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "container": { "module": { "key": { "name": { "key": "bar.quux" } } } },
+      "declaration": {
+        "variable": {
+          "key": { "name": { "key": "bar.quux.<lambda>.<locals>.b" } }
+        }
+      }
+    }
+  },
+  {
+    "key": {
+      "container": { "module": { "key": { "name": { "key": "bar.quux" } } } },
+      "declaration": {
+        "variable": {
+          "key": { "name": { "key": "bar.quux.<lambda>.<locals>.c" } }
         }
       }
     }
@@ -1260,6 +1306,14 @@
     "key": {
       "container": { "module": { "key": { "name": { "key": "foo" } } } },
       "declaration": { "module": { "key": { "name": { "key": "foo" } } } }
+    }
+  },
+  {
+    "key": {
+      "container": { "module": { "key": { "name": { "key": "foo" } } } },
+      "declaration": {
+        "variable": { "key": { "name": { "key": "foo.<lambda>.<locals>.x" } } }
+      }
     }
   },
   {

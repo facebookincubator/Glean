@@ -2189,6 +2189,30 @@
         "variable": {
           "key": {
             "container": {
+              "func": { "key": { "name": { "key": "foo.callable_return" } } }
+            },
+            "declaration": {
+              "key": {
+                "name": {
+                  "key": "foo.callable_return.<locals>.<lambda>.<locals>.x"
+                }
+              }
+            }
+          }
+        }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/core/declarations/foo.py"
+      },
+      "span": { "length": 1, "start": 2888 }
+    }
+  },
+  {
+    "key": {
+      "definition": {
+        "variable": {
+          "key": {
+            "container": {
               "func": { "key": { "name": { "key": "foo.foo_func" } } }
             },
             "declaration": {
@@ -2850,6 +2874,66 @@
             "container": {
               "module": { "key": { "name": { "key": "bar.quux" } } }
             },
+            "declaration": {
+              "key": { "name": { "key": "bar.quux.<lambda>.<locals>.a" } }
+            }
+          }
+        }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/core/declarations/bar/quux.py"
+      },
+      "span": { "length": 1, "start": 390 }
+    }
+  },
+  {
+    "key": {
+      "definition": {
+        "variable": {
+          "key": {
+            "container": {
+              "module": { "key": { "name": { "key": "bar.quux" } } }
+            },
+            "declaration": {
+              "key": { "name": { "key": "bar.quux.<lambda>.<locals>.b" } }
+            }
+          }
+        }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/core/declarations/bar/quux.py"
+      },
+      "span": { "length": 1, "start": 393 }
+    }
+  },
+  {
+    "key": {
+      "definition": {
+        "variable": {
+          "key": {
+            "container": {
+              "module": { "key": { "name": { "key": "bar.quux" } } }
+            },
+            "declaration": {
+              "key": { "name": { "key": "bar.quux.<lambda>.<locals>.c" } }
+            }
+          }
+        }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/core/declarations/bar/quux.py"
+      },
+      "span": { "length": 1, "start": 396 }
+    }
+  },
+  {
+    "key": {
+      "definition": {
+        "variable": {
+          "key": {
+            "container": {
+              "module": { "key": { "name": { "key": "bar.quux" } } }
+            },
             "declaration": { "key": { "name": { "key": "bar.quux.comp" } } }
           }
         }
@@ -3040,6 +3124,24 @@
         "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/core/declarations/bar/quux.py"
       },
       "span": { "length": 11, "start": 281 }
+    }
+  },
+  {
+    "key": {
+      "definition": {
+        "variable": {
+          "key": {
+            "container": { "module": { "key": { "name": { "key": "foo" } } } },
+            "declaration": {
+              "key": { "name": { "key": "foo.<lambda>.<locals>.x" } }
+            }
+          }
+        }
+      },
+      "file": {
+        "key": "glean/lang/python-pyrefly/tests/regression/without_dynamic_import/core/declarations/foo.py"
+      },
+      "span": { "length": 1, "start": 1508 }
     }
   },
   {
