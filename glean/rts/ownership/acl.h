@@ -20,13 +20,6 @@ namespace facebook {
 namespace glean {
 namespace rts {
 
-/// Entry mapping a directory to a list of ACL group UsetIds.
-/// All groups at the same directory level are ORed together.
-struct ACLConfigEntry {
-  std::string directory;
-  std::vector<UsetId> groupUsetIds;
-};
-
 /// `members` combined by `op`. An AND holds when all of its members hold,
 /// and an OR when any one does, so an empty AND always holds and an empty OR
 /// never does.
