@@ -34,6 +34,8 @@
 #include <cstring>
 #include <initializer_list>
 #include <limits>
+#include <memory>
+#include <optional>
 #include <queue>
 
 namespace facebook {
@@ -732,29 +734,40 @@ the stacked DB to facts in the base DB(s).  The basic approach is
     a base DB.
 */
 
-/** Compute the complete ownership map for a database.
- *
- *  This is the top-level entry point, orchestrating three phases:
- *
- *  1. fillOwnership: read (unit → fact-ID-ranges) from `iter` and build
- *     a TrieArray mapping each fact to its set of owning units.
- *
- *  2. collectUsets: deduplicate the trie's sets into a Usets store.
- *
- *  3. completeOwnership: propagate ownership transitively through fact
- *     references, promote final sets, and handle stacked-DB merging.
- *
- *  The result is a ComputedOwnership containing the Usets store and a
- *  run-length-encoded factOwners interval map (fact-ID → UsetId).
- *
- *  See Note [stacked incremental DBs] above for how base-DB ownership
- *  interacts with stacked DBs.
- */
-std::unique_ptr<ComputedOwnership> computeOwnership(
+/// Compute the complete ownership map of each requested ownership kind for a
+/// database.
+///
+/// This is the top-level entry point, orchestrating these phases:
+///
+/// - fillOwnership: read (unit → fact-ID-ranges) from `iter` and build
+///   a TrieArray mapping each fact to its set of owning units.
+///
+/// - collectUsets: deduplicate the trie's sets into a Usets store.
+///
+/// - translateVisibilityOwnership: translate the direct visibility expressions
+///   into accessibility expressions using their source paths. Without
+///   visibility, the source-unit expressions are released afterwards.
+///
+/// - completeOwnership: propagate the ownership of every requested kind
+///   transitively through fact references, in one walk, promote final sets,
+///   and handle stacked-DB merging.
+///
+/// Each result contains a Usets store and a run-length-encoded factOwners
+/// interval map (fact-ID → UsetId).
+///
+/// See Note [stacked incremental DBs] above for how base-DB ownership
+/// interacts with stacked DBs.
+ComputedOwnerships computeOwnership(
     const Inventory& inventory,
     Lookup& lookup, // the current DB, *not* stacked
     Lookup* base_lookup, // the base DB stack, if this is a stack
-    OwnershipUnitIterator* iter) {
+    OwnershipUnitIterator* iter,
+    const OwnershipComputationConfig& ownershipConfig) {
+  ComputedOwnerships computed;
+  if (!ownershipConfig.computeVisibility && !ownershipConfig.accessibility) {
+    return computed;
+  }
+
   uint32_t firstUsetId;
   auto t = makeAutoTimer("computeOwnership");
   VLOG(1) << "computing ownership";
@@ -764,26 +777,57 @@ std::unique_ptr<ComputedOwnership> computeOwnership(
 
   auto utrie = fillOwnership(iter, firstUsetId);
   t.log("fillOwnership");
-  VisibilityOwnershipExpressions visibilityExpressions{
-      collectUsets(firstUsetId, *utrie), min_id};
+  auto visibilityExpressions =
+      std::make_optional<VisibilityOwnershipExpressions>(
+          collectUsets(firstUsetId, *utrie), min_id);
   t.log("collectUsets");
   // TODO: Should `completeOwnership` work with the trie rather than a
   // flat vector?
 
   auto flattened = utrie->flatten(min_id.toWord(), max_id.toWord());
-  visibilityExpressions.factOwners.dense = std::move(flattened.dense);
-  visibilityExpressions.factOwners.sparse = std::move(flattened.sparse);
+  visibilityExpressions->factOwners.dense = std::move(flattened.dense);
+  visibilityExpressions->factOwners.sparse = std::move(flattened.sparse);
 
   // The trie is no longer required, so free it
   utrie.reset();
 
-  OwnershipKindWalk visibility(visibilityExpressions);
-  completeOwnership({&visibility}, inventory, lookup, base_lookup);
+  std::optional<AccessibilityOwnershipExpressions> accessibilityExpressions;
+  std::optional<OwnershipKindWalk> accessibility;
+  if (ownershipConfig.accessibility) {
+    const auto& config = *ownershipConfig.accessibility;
+    accessibilityExpressions.emplace(
+        translateVisibilityOwnership(*visibilityExpressions, config));
+    accessibility.emplace(*accessibilityExpressions);
+    t.log("translateVisibilityOwnership");
+  }
+
+  std::optional<OwnershipKindWalk> visibility;
+  if (ownershipConfig.computeVisibility) {
+    visibility.emplace(*visibilityExpressions);
+  } else {
+    visibilityExpressions.reset();
+  }
+
+  std::vector<OwnershipKindWalk*> kinds;
+  for (auto* kind : {&visibility, &accessibility}) {
+    if (*kind) {
+      kinds.push_back(&**kind);
+    }
+  }
+  completeOwnership(kinds, inventory, lookup, base_lookup);
   t.log("completeOwnership");
 
-  return std::make_unique<ComputedOwnership>(
-      std::move(visibilityExpressions.expressions),
-      ownerIntervals(visibilityExpressions.factOwners, max_id));
+  const auto finish = [max_id](OwnershipExpressionStore& store) {
+    return std::make_unique<ComputedOwnership>(
+        std::move(store.expressions), ownerIntervals(store.factOwners, max_id));
+  };
+  if (visibilityExpressions) {
+    computed.visibility = finish(*visibilityExpressions);
+  }
+  if (accessibilityExpressions) {
+    computed.accessibility = finish(*accessibilityExpressions);
+  }
+  return computed;
 }
 
 } // namespace rts

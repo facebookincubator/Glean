@@ -19,6 +19,7 @@
 #include "glean/rts/id.h"
 #include "glean/rts/lookup.h"
 #include "glean/rts/ownership.h"
+#include "glean/rts/ownership/accessibility.h"
 #include "glean/rts/ownership/acl.h"
 #include "glean/rts/ownership/slice.h"
 #include "glean/rts/query.h"
@@ -946,7 +947,9 @@ const char* glean_ownership_compute(
     ComputedOwnership** result) {
   return ffi::wrap([=] {
     *result =
-        computeOwnership(*inventory, *lookup, base_lookup, iter).release();
+        computeOwnership(
+            *inventory, *lookup, base_lookup, iter, {.computeVisibility = true})
+            .visibility.release();
   });
 }
 

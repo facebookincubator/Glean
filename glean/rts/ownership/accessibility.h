@@ -17,6 +17,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -92,6 +93,12 @@ class AccessibilityConfig {
   UsetId firstExpression_;
   DirectoryACLRules rules_;
   SourcePathLookup sourcePath_;
+};
+
+/// The ownership kinds to compute.
+struct OwnershipComputationConfig {
+  bool computeVisibility = false;
+  std::optional<AccessibilityConfig> accessibility;
 };
 
 /// Accessibility ownership expressions and the facts they own.

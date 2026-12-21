@@ -202,14 +202,22 @@ struct Lookup;
 /// The owner of a fact in the given kind, or INVALID_USET.
 UsetId getOwner(Lookup& lookup, OwnershipKind kind, Id id);
 
-/**
- * Compute ownership data for non-derived facts
- */
-std::unique_ptr<ComputedOwnership> computeOwnership(
+struct OwnershipComputationConfig;
+
+/// The computed ownership of each requested kind, and null for the
+/// others.
+struct ComputedOwnerships {
+  std::unique_ptr<ComputedOwnership> visibility;
+  std::unique_ptr<ComputedOwnership> accessibility;
+};
+
+/// Compute ownership data for non-derived facts, for each requested kind.
+ComputedOwnerships computeOwnership(
     const Inventory& inventory,
     Lookup& lookup,
     Lookup* base_lookup,
-    OwnershipUnitIterator* iter);
+    OwnershipUnitIterator* iter,
+    const OwnershipComputationConfig& ownershipConfig);
 
 void setOwnershipCompactThreshold(size_t threshold);
 size_t getOwnershipCompactThreshold();

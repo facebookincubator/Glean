@@ -10,14 +10,18 @@
 
 #include "glean/rts/factset.h"
 #include "glean/rts/inventory.h"
+#include "glean/rts/lookup.h"
 #include "glean/rts/ownership.h"
+#include "glean/rts/ownership/accessibility.h"
 #include "glean/rts/ownership/slice.h"
 #include "glean/rts/ownership/uset.h"
 
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -379,15 +383,128 @@ Predicate predicateWithReference(
   return Predicate{type, "test.Predicate", 1, traverser, traverser};
 }
 
-UsetId ownerAt(const ComputedOwnership& ownership, Id fact) {
+UsetId ownerAt(const std::vector<std::pair<Id, UsetId>>& intervals, Id fact) {
   UsetId owner = INVALID_USET;
-  for (const auto& [start, candidate] : ownership.facts_) {
+  for (const auto& [start, candidate] : intervals) {
     if (start > fact) {
       break;
     }
     owner = candidate;
   }
   return owner;
+}
+
+/// Facts that each reference at most one earlier fact, and the inventory
+/// describing those references.
+struct ReferenceGraph {
+  explicit ReferenceGraph(Id start = Id::lowest()) : facts(start) {}
+
+  /// Define a fact that references `target`, if given.
+  Id fact(folly::Optional<Id> target = folly::none) {
+    const auto type = Pid::lowest() + predicates.size();
+    folly::Optional<std::pair<Id, Pid>> reference;
+    if (target) {
+      reference = std::pair(*target, types.at(*target));
+    }
+    predicates.push_back(predicateWithReference(type, reference));
+    const auto key = fmt::format("fact{}", predicates.size());
+    const auto id = facts.define(
+        type, Fact::Clause::fromKey(folly::ByteRange(folly::StringPiece(key))));
+    types.emplace(id, type);
+    return id;
+  }
+
+  Inventory inventory() const {
+    return Inventory(predicates);
+  }
+
+  FactSet facts;
+  std::vector<Predicate> predicates;
+  std::map<Id, Pid> types;
+};
+
+constexpr UnitId kAlpha = 100;
+constexpr UnitId kBravo = kAlpha + 1;
+
+SourcePathLookup testSourcePaths(std::map<UnitId, std::string> paths) {
+  return
+      [paths = std::move(paths)](UnitId unit) -> folly::Optional<std::string> {
+        if (auto path = paths.find(unit); path != paths.end()) {
+          return path->second;
+        }
+        return folly::none;
+      };
+}
+
+/// ACL rules for the `alpha`, `bravo` and `denied` directories, with these
+/// source paths.
+AccessibilityConfig testAccessibility(std::map<UnitId, std::string> paths) {
+  return {
+      kBravo + 1,
+      {{"alpha", {kAlpha}},
+       {"alpha/bravo", {kBravo}},
+       {"bravo", {kBravo}},
+       {"denied", {}}},
+      testSourcePaths(std::move(paths))};
+}
+
+/// Whether a caller selecting `units` can read a fact with this owner. IDs
+/// without an expression in `sets` count as units.
+bool allows(const Usets& sets, UsetId owner, const std::set<UnitId>& units) {
+  if (owner == INVALID_USET) {
+    return false;
+  }
+  const auto* expression = sets.lookupById(owner);
+  if (!expression) {
+    return units.count(owner) > 0;
+  }
+  bool any = false;
+  bool all = true;
+  expression->exp.set.foreach([&](UsetId member) {
+    const bool allowed = allows(sets, member, units);
+    any = any || allowed;
+    all = all && allowed;
+  });
+  return expression->exp.op == Or ? any : all;
+}
+
+/// Which of the callers selecting `callers` can read `fact`.
+std::vector<bool> readers(
+    const ComputedOwnership& ownership,
+    Id fact,
+    const std::vector<std::set<UnitId>>& callers) {
+  std::vector<bool> result;
+  result.reserve(callers.size());
+  for (const auto& units : callers) {
+    result.push_back(
+        allows(ownership.sets_, ownerAt(ownership.facts_, fact), units));
+  }
+  return result;
+}
+
+/// The facts of `base`, which have the given accessibility owners.
+struct AccessibilityOwnedFacts final : Section {
+  AccessibilityOwnedFacts(Lookup& base, std::map<Id, UsetId> owners)
+      : Section(&base, base.startingId(), base.firstFreeId()),
+        owners_(std::move(owners)) {}
+
+  UsetId getAccessibilityOwner(Id id) override {
+    const auto owner = owners_.find(id);
+    return owner == owners_.end() ? INVALID_USET : owner->second;
+  }
+
+ private:
+  std::map<Id, UsetId> owners_;
+};
+
+/// The expressions computed for a kind, in UsetId order.
+std::vector<std::pair<SetOp, std::set<uint32_t>>> expressions(
+    const Usets& sets) {
+  std::vector<std::pair<SetOp, std::set<uint32_t>>> result;
+  sets.foreachPromoted([&](const Uset* set) {
+    result.emplace_back(set->exp.op, SetU32::to(set->exp.set));
+  });
+  return result;
 }
 
 } // namespace
@@ -824,19 +941,246 @@ TEST(OwnershipTest, ComputeOwnershipPropagatesOwnersTransitively) {
       {2, {{top, top}}},
   });
 
-  const auto ownership = computeOwnership(inventory, facts, nullptr, &units);
+  const auto ownership =
+      computeOwnership(
+          inventory, facts, nullptr, &units, {.computeVisibility = true})
+          .visibility;
 
   const auto* leafOwner =
-      ownership->sets_.lookupById(ownerAt(*ownership, leaf));
+      ownership->sets_.lookupById(ownerAt(ownership->facts_, leaf));
   const auto* middleOwner =
-      ownership->sets_.lookupById(ownerAt(*ownership, middle));
-  const auto* topOwner = ownership->sets_.lookupById(ownerAt(*ownership, top));
+      ownership->sets_.lookupById(ownerAt(ownership->facts_, middle));
+  const auto* topOwner =
+      ownership->sets_.lookupById(ownerAt(ownership->facts_, top));
   ASSERT_NE(leafOwner, nullptr);
   ASSERT_NE(middleOwner, nullptr);
   ASSERT_NE(topOwner, nullptr);
   EXPECT_EQ(SetU32::to(leafOwner->exp.set), (std::set<uint32_t>{0, 1, 2}));
   EXPECT_EQ(SetU32::to(middleOwner->exp.set), (std::set<uint32_t>{1, 2}));
   EXPECT_EQ(SetU32::to(topOwner->exp.set), (std::set<uint32_t>{2}));
+}
+
+TEST(OwnershipTest, NeitherKindSkipsOwnershipComputation) {
+  ReferenceGraph graph;
+  const auto fact = graph.fact();
+  TestOwnershipUnitIterator units({{0, {{fact, fact}}}});
+
+  const auto computed =
+      computeOwnership(graph.inventory(), graph.facts, nullptr, &units, {});
+
+  EXPECT_EQ(computed.visibility, nullptr);
+  EXPECT_EQ(computed.accessibility, nullptr);
+  const auto unreadClaim = units.get();
+  ASSERT_TRUE(unreadClaim);
+  EXPECT_EQ(unreadClaim->unit, 0);
+}
+
+TEST(OwnershipTest, ComputeOwnershipPreservesASingleClaimedFact) {
+  ReferenceGraph graph;
+  const auto fact = graph.fact();
+  TestOwnershipUnitIterator units({{0, {{fact, fact}}}});
+
+  const auto computed = computeOwnership(
+      graph.inventory(),
+      graph.facts,
+      nullptr,
+      &units,
+      {.computeVisibility = true,
+       .accessibility = testAccessibility({{0, "alpha/a.cpp"}})});
+
+  ASSERT_NE(computed.visibility, nullptr);
+  const auto* visibilityOwner = computed.visibility->sets_.lookupById(
+      ownerAt(computed.visibility->facts_, fact));
+  ASSERT_NE(visibilityOwner, nullptr);
+  EXPECT_EQ(SetU32::to(visibilityOwner->exp.set), std::set<uint32_t>({0}));
+  ASSERT_NE(computed.accessibility, nullptr);
+  EXPECT_EQ(
+      readers(*computed.accessibility, fact, {{}, {kAlpha}}),
+      std::vector<bool>({false, true}));
+}
+
+TEST(OwnershipTest, EmptyLayersPropagateClaimsThroughBaseFacts) {
+  constexpr uint64_t kPageBoundary = 1024 * 1024;
+  ReferenceGraph graph(Id::fromWord(kPageBoundary - 3));
+  const auto leaf = graph.fact();
+  const auto middle = graph.fact(leaf);
+  const auto top = graph.fact(middle);
+  const std::map<Id, UsetId> baseOwners{{leaf, 50}, {middle, 51}, {top, 52}};
+  AccessibilityOwnedFacts base(graph.facts, baseOwners);
+  FactSet layer(graph.facts.firstFreeId());
+
+  for (const bool visibility : {false, true}) {
+    SCOPED_TRACE(visibility);
+    TestOwnershipUnitIterator units({{0, {{middle, top}}}});
+
+    const auto computed = computeOwnership(
+        graph.inventory(),
+        layer,
+        &base,
+        &units,
+        {.computeVisibility = visibility,
+         .accessibility = testAccessibility({{0, "alpha/a.cpp"}})});
+
+    ASSERT_NE(computed.accessibility, nullptr);
+    const auto& ownership = *computed.accessibility;
+    for (const auto& [fact, baseOwner] : baseOwners) {
+      const auto* owner =
+          ownership.sets_.lookupById(ownerAt(ownership.facts_, fact));
+      ASSERT_NE(owner, nullptr);
+      EXPECT_EQ(
+          SetU32::to(owner->exp.set), std::set<uint32_t>({baseOwner, kAlpha}));
+    }
+    if (visibility) {
+      ASSERT_NE(computed.visibility, nullptr);
+      const auto* owner = computed.visibility->sets_.lookupById(
+          ownerAt(computed.visibility->facts_, leaf));
+      ASSERT_NE(owner, nullptr);
+      EXPECT_EQ(SetU32::to(owner->exp.set), std::set<uint32_t>({0}));
+    }
+  }
+}
+
+TEST(OwnershipTest, AccessibilityFollowsTheUnitsThatReachAFact) {
+  ReferenceGraph graph;
+  const auto shared = graph.fact();
+  const auto alphaOnly = graph.fact();
+  const auto alphaOrBravo = graph.fact();
+  const auto unowned = graph.fact();
+  const auto publicFact = graph.fact(shared);
+  const auto alphaShared = graph.fact(shared);
+  const auto alphaFact = graph.fact(alphaOnly);
+  const auto alphaEither = graph.fact(alphaOrBravo);
+  const auto bravoEither = graph.fact(alphaOrBravo);
+  const auto nested = graph.fact();
+  TestOwnershipUnitIterator units({
+      {0, {{publicFact, publicFact}}},
+      {1,
+       {{alphaShared, alphaShared},
+        {alphaFact, alphaFact},
+        {alphaEither, alphaEither}}},
+      {2, {{bravoEither, bravoEither}}},
+      {3, {{nested, nested}}},
+  });
+
+  const auto computed = computeOwnership(
+      graph.inventory(),
+      graph.facts,
+      nullptr,
+      &units,
+      {.accessibility = testAccessibility(
+           {{0, "public/p.cpp"},
+            {1, "alpha/a.cpp"},
+            {2, "bravo/b.cpp"},
+            {3, "alpha/bravo/n.cpp"}})});
+
+  ASSERT_NE(computed.accessibility, nullptr);
+  const auto& ownership = *computed.accessibility;
+  const std::vector<std::set<UnitId>> callers{
+      {}, {kAlpha}, {kBravo}, {kAlpha, kBravo}};
+  EXPECT_EQ(
+      readers(ownership, shared, callers),
+      std::vector<bool>({true, true, true, true}));
+  EXPECT_EQ(
+      readers(ownership, alphaOnly, callers),
+      std::vector<bool>({false, true, false, true}));
+  EXPECT_EQ(
+      readers(ownership, alphaOrBravo, callers),
+      std::vector<bool>({false, true, true, true}));
+  EXPECT_EQ(
+      readers(ownership, nested, callers),
+      std::vector<bool>({false, false, false, true}));
+  EXPECT_EQ(ownerAt(ownership.facts_, unowned), INVALID_USET);
+}
+
+TEST(OwnershipTest, AccessibilityKeepsInaccessibleFactsOwned) {
+  ReferenceGraph graph;
+  const auto reached = graph.fact();
+  const auto denied = graph.fact(reached);
+  const auto deniedLeaf = graph.fact();
+  TestOwnershipUnitIterator units({{0, {{denied, deniedLeaf}}}});
+
+  const auto computed = computeOwnership(
+      graph.inventory(),
+      graph.facts,
+      nullptr,
+      &units,
+      {.accessibility = testAccessibility({{0, "denied/d.cpp"}})});
+
+  ASSERT_NE(computed.accessibility, nullptr);
+  const auto& sets = computed.accessibility->sets_;
+  for (const auto fact : {denied, reached}) {
+    const auto* owner =
+        sets.lookupById(ownerAt(computed.accessibility->facts_, fact));
+    ASSERT_NE(owner, nullptr);
+    EXPECT_EQ(owner->exp.op, Or);
+    EXPECT_TRUE(owner->exp.set.empty());
+  }
+}
+
+TEST(OwnershipTest, AccessibilityOfBaseFactsIncludesTheirBaseOwner) {
+  ReferenceGraph baseGraph;
+  const auto header = baseGraph.fact();
+  constexpr UsetId kBaseAlphaOwner = 50;
+  AccessibilityOwnedFacts base(baseGraph.facts, {{header, kBaseAlphaOwner}});
+  ReferenceGraph layer(baseGraph.facts.firstFreeId());
+  layer.predicates = baseGraph.predicates;
+  layer.types = baseGraph.types;
+  const auto referrer = layer.fact(header);
+  const auto leaf = layer.fact();
+  TestOwnershipUnitIterator units({{0, {{referrer, leaf}}}});
+
+  const auto computed = computeOwnership(
+      layer.inventory(),
+      layer.facts,
+      &base,
+      &units,
+      {.accessibility = testAccessibility({{0, "public/l.cpp"}})});
+
+  ASSERT_NE(computed.accessibility, nullptr);
+  const auto& ownership = *computed.accessibility;
+  const auto* headerOwner =
+      ownership.sets_.lookupById(ownerAt(ownership.facts_, header));
+  ASSERT_NE(headerOwner, nullptr);
+  EXPECT_EQ(headerOwner->exp.op, And);
+  EXPECT_TRUE(headerOwner->exp.set.empty());
+  EXPECT_EQ(readers(ownership, header, {{}}), std::vector<bool>({true}));
+}
+
+TEST(OwnershipTest, AccessibilityIndependentOfVisibilityComputation) {
+  ReferenceGraph graph;
+  const auto shared = graph.fact();
+  const auto publicFact = graph.fact(shared);
+  const auto alphaFact = graph.fact(shared);
+  const auto bravoFact = graph.fact();
+  const std::map<UnitId, std::string> paths{
+      {0, "public/p.cpp"}, {1, "alpha/a.cpp"}, {2, "bravo/b.cpp"}};
+  const auto compute = [&](bool visibility) {
+    TestOwnershipUnitIterator units({
+        {0, {{publicFact, publicFact}}},
+        {1, {{alphaFact, alphaFact}}},
+        {2, {{bravoFact, bravoFact}}},
+    });
+    return computeOwnership(
+        graph.inventory(),
+        graph.facts,
+        nullptr,
+        &units,
+        {.computeVisibility = visibility,
+         .accessibility = testAccessibility(paths)});
+  };
+
+  const auto both = compute(true);
+  const auto accessibilityOnly = compute(false);
+
+  ASSERT_NE(both.visibility, nullptr);
+  EXPECT_EQ(accessibilityOnly.visibility, nullptr);
+  ASSERT_NE(both.accessibility, nullptr);
+  ASSERT_NE(accessibilityOnly.accessibility, nullptr);
+  EXPECT_EQ(
+      accessibilityOnly.accessibility->facts_, both.accessibility->facts_);
+  EXPECT_EQ(
+      expressions(accessibilityOnly.accessibility->sets_),
+      expressions(both.accessibility->sets_));
 }
 
 TEST(OwnershipTest, ASingleClaimedFactKeepsItsOwner) {
@@ -847,9 +1191,13 @@ TEST(OwnershipTest, ASingleClaimedFactKeepsItsOwner) {
   Inventory inventory({predicateWithReference(Pid::lowest(), folly::none)});
   TestOwnershipUnitIterator units({{0, {{fact, fact}}}});
 
-  const auto ownership = computeOwnership(inventory, facts, nullptr, &units);
+  const auto ownership =
+      computeOwnership(
+          inventory, facts, nullptr, &units, {.computeVisibility = true})
+          .visibility;
 
-  const auto* owner = ownership->sets_.lookupById(ownerAt(*ownership, fact));
+  const auto* owner =
+      ownership->sets_.lookupById(ownerAt(ownership->facts_, fact));
   ASSERT_NE(owner, nullptr);
   EXPECT_EQ(SetU32::to(owner->exp.set), (std::set<uint32_t>{0}));
 }
@@ -876,10 +1224,14 @@ TEST(OwnershipTest, ALayerWithoutFactsPropagatesItsClaimsIntoItsBase) {
   FactSet layer(base.firstFreeId());
   TestOwnershipUnitIterator units({{0, {{top, top}}}});
 
-  const auto ownership = computeOwnership(inventory, layer, &base, &units);
+  const auto ownership =
+      computeOwnership(
+          inventory, layer, &base, &units, {.computeVisibility = true})
+          .visibility;
 
   for (const auto fact : {leaf, middle, top}) {
-    const auto* owner = ownership->sets_.lookupById(ownerAt(*ownership, fact));
+    const auto* owner =
+        ownership->sets_.lookupById(ownerAt(ownership->facts_, fact));
     ASSERT_NE(owner, nullptr);
     EXPECT_EQ(SetU32::to(owner->exp.set), (std::set<uint32_t>{0}));
   }
@@ -1117,7 +1469,9 @@ TEST(OwnershipTest, ComputeOwnershipRejectsOwnedFactsBelowANonStackedDb) {
   TestOwnershipUnitIterator units({{0, {{Id::lowest(), Id::lowest() + 1}}}});
 
   EXPECT_THROW(
-      computeOwnership(inventory, facts, nullptr, &units), std::runtime_error);
+      computeOwnership(
+          inventory, facts, nullptr, &units, {.computeVisibility = true}),
+      std::runtime_error);
 }
 
 TEST(OwnershipTest, ComputeOwnershipRejectsReferencesBelowANonStackedDb) {
@@ -1137,7 +1491,9 @@ TEST(OwnershipTest, ComputeOwnershipRejectsReferencesBelowANonStackedDb) {
   TestOwnershipUnitIterator units({{0, {{f0, f1}}}});
 
   EXPECT_THROW(
-      computeOwnership(inventory, facts, nullptr, &units), std::runtime_error);
+      computeOwnership(
+          inventory, facts, nullptr, &units, {.computeVisibility = true}),
+      std::runtime_error);
 }
 
 TEST(OwnershipTest, ComputeOwnershipFollowsOwnedFactsIntoTheBase) {
@@ -1152,10 +1508,13 @@ TEST(OwnershipTest, ComputeOwnershipFollowsOwnedFactsIntoTheBase) {
   Inventory inventory({predicateWithReference(Pid::lowest(), folly::none)});
   TestOwnershipUnitIterator units({{0, {{baseFact, fact}}}});
 
-  const auto ownership = computeOwnership(inventory, facts, &base, &units);
+  const auto ownership =
+      computeOwnership(
+          inventory, facts, &base, &units, {.computeVisibility = true})
+          .visibility;
 
   const auto* baseOwner =
-      ownership->sets_.lookupById(ownerAt(*ownership, baseFact));
+      ownership->sets_.lookupById(ownerAt(ownership->facts_, baseFact));
   ASSERT_NE(baseOwner, nullptr);
   EXPECT_EQ(SetU32::to(baseOwner->exp.set), (std::set<uint32_t>{0}));
 }
@@ -1183,7 +1542,9 @@ TEST(OwnershipTest, ComputeOwnershipRejectsUnsortedOwnedIntervals) {
   TestOwnershipUnitIterator units(std::move(entries));
 
   EXPECT_THROW(
-      computeOwnership(inventory, facts, nullptr, &units), std::runtime_error);
+      computeOwnership(
+          inventory, facts, nullptr, &units, {.computeVisibility = true}),
+      std::runtime_error);
 }
 
 TEST(OwnershipTest, ComputeOwnershipRejectsIntervalsSharingAnId) {
@@ -1203,7 +1564,9 @@ TEST(OwnershipTest, ComputeOwnershipRejectsIntervalsSharingAnId) {
   });
 
   EXPECT_THROW(
-      computeOwnership(inventory, facts, nullptr, &units), std::runtime_error);
+      computeOwnership(
+          inventory, facts, nullptr, &units, {.computeVisibility = true}),
+      std::runtime_error);
 }
 
 TEST(OwnershipTest, ComputeOwnershipRejectsInvertedOwnedInterval) {
@@ -1217,7 +1580,9 @@ TEST(OwnershipTest, ComputeOwnershipRejectsInvertedOwnedInterval) {
   TestOwnershipUnitIterator units({{0, {{second, first}}}});
 
   EXPECT_THROW(
-      computeOwnership(inventory, facts, nullptr, &units), std::runtime_error);
+      computeOwnership(
+          inventory, facts, nullptr, &units, {.computeVisibility = true}),
+      std::runtime_error);
 }
 
 TEST(OwnershipTest, ComputeOwnershipAcceptsSortedDisjointIntervals) {
@@ -1232,9 +1597,12 @@ TEST(OwnershipTest, ComputeOwnershipAcceptsSortedDisjointIntervals) {
   Inventory inventory({predicateWithReference(Pid::lowest(), folly::none)});
   TestOwnershipUnitIterator units({{0, {{ids[0], ids[0]}, {ids[2], ids[2]}}}});
 
-  const auto ownership = computeOwnership(inventory, facts, nullptr, &units);
+  const auto ownership =
+      computeOwnership(
+          inventory, facts, nullptr, &units, {.computeVisibility = true})
+          .visibility;
 
-  EXPECT_NE(ownerAt(*ownership, ids[0]), INVALID_USET);
-  EXPECT_EQ(ownerAt(*ownership, ids[1]), INVALID_USET);
-  EXPECT_NE(ownerAt(*ownership, ids[2]), INVALID_USET);
+  EXPECT_NE(ownerAt(ownership->facts_, ids[0]), INVALID_USET);
+  EXPECT_EQ(ownerAt(ownership->facts_, ids[1]), INVALID_USET);
+  EXPECT_NE(ownerAt(ownership->facts_, ids[2]), INVALID_USET);
 }
