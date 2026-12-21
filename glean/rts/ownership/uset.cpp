@@ -10,6 +10,7 @@
 
 #include <memory>
 #include <set>
+#include <variant>
 
 namespace facebook {
 namespace glean {
@@ -19,7 +20,9 @@ SetExpr<Usets::MutableEliasFanoList> Uset::toEliasFano(UsetId max) const {
   return {exp.op, exp.set.toEliasFano(max)};
 }
 
-UsetId Usets::make(SetOp op, const std::vector<UsetId>& members) {
+std::variant<UsetId, SetExpr<SetU32>> Usets::simplify(
+    SetOp op,
+    const std::vector<UsetId>& members) const {
   std::set<UsetId> normalized;
   for (const auto member : members) {
     const auto* child = lookupById(member);
@@ -51,8 +54,29 @@ UsetId Usets::make(SetOp op, const std::vector<UsetId>& members) {
     }
     op = Or;
   }
+  return SetExpr<SetU32>{op, SetU32::from(normalized)};
+}
 
-  return intern(std::make_unique<Uset>(SetU32::from(normalized), op, 1));
+UsetId Usets::make(SetOp op, const std::vector<UsetId>& members) {
+  auto simplified = simplify(op, members);
+  if (const auto* existing = std::get_if<UsetId>(&simplified)) {
+    return *existing;
+  }
+  auto& expression = std::get<SetExpr<SetU32>>(simplified);
+  // Promotion holds the only reference.
+  return intern(
+      std::make_unique<Uset>(std::move(expression.set), expression.op, 0));
+}
+
+Uset* Usets::addOr(const std::vector<UsetId>& members) {
+  auto simplified = simplify(Or, members);
+  if (const auto* existing = std::get_if<UsetId>(&simplified)) {
+    return lookupById(*existing);
+  }
+  auto& expression = std::get<SetExpr<SetU32>>(simplified);
+  // The caller takes one reference per fact.
+  return add(
+      std::make_unique<Uset>(std::move(expression.set), expression.op, 0));
 }
 
 std::vector<SetExpr<Usets::MutableEliasFanoList>> Usets::toEliasFano(

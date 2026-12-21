@@ -11,7 +11,9 @@
 #include "glean/rts/ownership.h"
 #include "glean/rts/ownership/uset.h"
 
+#include <functional>
 #include <initializer_list>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -47,17 +49,27 @@ struct DirectoryACLRule {
   Disjunction<UnitId> groups;
 };
 
-/// The directory rules of a database, with trailing separators normalized and
-/// sorted to find the rules matching a source path.
+/// Rules grouped by directory after stripping trailing separators.
+/// A directory keeps the groups of each of its rules.
 class DirectoryACLRules {
  public:
-  explicit DirectoryACLRules(std::vector<DirectoryACLRule> rules);
+  using RulesByDirectory =
+      std::map<std::string, Conjunction<Disjunction<UnitId>>, std::less<>>;
+
+  DirectoryACLRules() = default;
+  /* implicit */ DirectoryACLRules(
+      std::initializer_list<DirectoryACLRule> rules);
+  /* implicit */ DirectoryACLRules(std::vector<DirectoryACLRule> rules);
+
+  const RulesByDirectory& byDirectory() const {
+    return rules_;
+  }
 
   /// The rules of every directory that contains `path`.
   Conjunction<Disjunction<UnitId>> match(std::string_view path) const;
 
  private:
-  std::vector<DirectoryACLRule> rules_;
+  RulesByDirectory rules_;
 };
 
 /// Per-file ACL assignment: a visibility source unit and its matching

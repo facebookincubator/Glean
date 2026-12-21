@@ -15,6 +15,7 @@
 #include <folly/Hash.h>
 #include <folly/container/F14Map.h>
 #include <folly/container/F14Set.h>
+#include <variant>
 #include <vector>
 
 namespace facebook {
@@ -208,6 +209,10 @@ struct Usets {
     return p;
   }
 
+  /// Return a fact owner without assigning an ID just for propagation.
+  /// As with add(), the caller takes one reference per fact with use().
+  Uset* addOr(const std::vector<UsetId>& members);
+
   /// Combine units and already simplified expressions. OR() is false and
   /// AND() is true. Both have real IDs, distinct from an absent owner.
   UsetId anyOf(const std::vector<UsetId>& members) {
@@ -391,6 +396,13 @@ struct Usets {
   std::vector<SetExpr<MutableEliasFanoList>> toEliasFano(UsetId max);
 
  private:
+  /// `op(members)` simplified: the ID of the expression it reduces to, or
+  /// the expression to store. It reads the store and never changes it.
+  std::variant<UsetId, SetExpr<SetU32>> simplify(
+      SetOp op,
+      const std::vector<UsetId>& members) const;
+
+  /// The ID of `op(members)` simplified, interning it if it is new.
   UsetId make(SetOp op, const std::vector<UsetId>& members);
 
   /// The members `owner` adds when merge() puts it in an OR:
