@@ -163,42 +163,24 @@ class OwnerSets {
     return existing ? existing->id : INVALID_USET;
   }
 
-  /** The ID of the stored set equal to `set`. If there is none, writes `set`
-   *  under the next ID. */
-  UsetId intern(SetExpr<SetU32> set, Writer& writer) {
-    auto [stored, added] = stored_.add(
-        std::make_unique<Uset>(std::move(set.set), set.op, 0), next_);
-    if (added) {
-      ++next_;
-      auto serialized = stored->toEliasFano(next_);
-      putOwnerSet<C>(
-          writer, family_, stored->id, serialized.op, serialized.set);
-      serialized.set.free();
-      putNextId(writer);
-    }
-    return stored->id;
-  }
-
   /** Writes `sets`, which were numbered from the counter's value or above
    *  when they were computed. */
-  void commit(Usets&& sets, Writer& writer) {
+  void commit(Usets&& sets, C& container) {
     const auto id = sets.getFirstId();
     if (id < next_) {
       rts::error("can't store sets from {}: IDs up to {} are taken", id, next_);
     }
     const auto upper = static_cast<UsetId>(id + sets.size());
+    auto writer = container.write();
     putOwnerSets<C>(writer, family_, sets, upper);
     VLOG(1) << "storeOwnership: writing sets (" << sets.size() << ")";
+    writer.put(C::Family::admin, bytesOf(nextIdKey_), bytesOf(upper));
+    writer.commit();
     next_ = upper;
-    putNextId(writer);
     stored_.add(std::move(sets));
   }
 
  private:
-  void putNextId(Writer& writer) const {
-    writer.put(C::Family::admin, bytesOf(nextIdKey_), bytesOf(next_));
-  }
-
   const typename C::Family& family_;
   AdminId nextIdKey_;
   UsetId& next_;
@@ -1188,9 +1170,7 @@ void DatabaseCommon<C>::storeComputedOwnership(
 
   if (ownership.sets_.size() > 0) {
     auto t = makeAutoTimer("storeOwnership(sets)");
-    typename C::Writer writer = container_.write();
-    storage.writableSets->commit(std::move(ownership.sets_), writer);
-    writer.commit();
+    storage.writableSets->commit(std::move(ownership.sets_), container_);
   }
 
   if (ownership.facts_.size() > 0) {
@@ -1326,28 +1306,33 @@ void DatabaseCommon<C>::addDerivedOwners(
       }
     };
 
-    typename C::Writer writer = container_.write();
-    const auto firstNewId = storage.nextId;
+    Usets pending(storage.nextId);
 
     batchSets.foreachPromoted([&](const Uset* uset) {
       std::set<UsetId> s;
       uset->exp.set.foreach([&](uint32_t elt) {
         UsetId newelt = subst(elt);
-        if (newelt >= storage.nextId) {
+        if (newelt >= pending.getNextId()) {
           rts::error(
-              "set id out of range: {} {} {}", newelt, storage.nextId, elt);
+              "set id out of range: {} {} {}",
+              newelt,
+              pending.getNextId(),
+              elt);
         }
         s.insert(newelt);
       });
-      const auto newId =
-          storage.writableSets->intern({uset->exp.op, SetU32::from(s)}, writer);
+      auto candidate = std::make_unique<Uset>(SetU32::from(s), uset->exp.op, 0);
+      const auto stored = storage.writableSets->find(candidate.get());
+      const auto newId = stored == INVALID_USET
+          ? pending.intern(std::move(candidate))
+          : stored;
       VLOG(2) << "rebased set " << uset->id << " -> " << newId;
       substitution[uset->id] = newId;
     });
 
-    VLOG(1) << "addDefineOwnership: writing sets ("
-            << storage.nextId - firstNewId << ")";
-    writer.commit();
+    if (pending.size() != 0) {
+      storage.writableSets->commit(std::move(pending), container_);
+    }
 
     for (auto& [_, pred] : owners) {
       for (auto& owner : pred.owners_) {

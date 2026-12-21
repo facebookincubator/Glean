@@ -67,6 +67,24 @@ struct StoredFact {
   std::string value;
 };
 
+class FailFirstWriteDB final : public rocksdb::StackableDB {
+ public:
+  explicit FailFirstWriteDB(std::unique_ptr<rocksdb::DB> database)
+      : StackableDB(std::move(database)) {}
+
+  rocksdb::Status Write(
+      const rocksdb::WriteOptions& options,
+      rocksdb::WriteBatch* batch) override {
+    if (std::exchange(failWrite_, false)) {
+      return rocksdb::Status::IOError("injected write failure");
+    }
+    return StackableDB::Write(options, batch);
+  }
+
+ private:
+  bool failWrite_ = true;
+};
+
 class StatsTestDB final : public rocksdb::StackableDB {
  public:
   explicit StatsTestDB(std::unique_ptr<rocksdb::DB> database)
@@ -638,6 +656,14 @@ TEST_F(DatabaseImplTest, DerivedAccessibilityOwnersHaveTheirOwnLog) {
     owners[pid].new_owners_ = {owner};
     database.addDerivedOwners(storage, batch, owners);
   };
+  auto& container = static_cast<impl::ContainerImpl&>(database_->container());
+  container.db = std::make_unique<FailFirstWriteDB>(std::move(container.db));
+  EXPECT_THROW(
+      addDerived(startingId() + 1, {publicUnit, alphaUnit}),
+      std::runtime_error);
+  EXPECT_EQ(database_->getAccessibilityOwnership()->nextSetId(), first);
+  EXPECT_FALSE(
+      database_->getAccessibilityOwnership()->getUset(first).hasValue());
   addDerived(startingId() + 1, {publicUnit, alphaUnit});
 
   // Reopening for writing continues the log.
@@ -818,6 +844,37 @@ TEST_F(DatabaseImplTest, StackedAccessibilityLookupUsesTheTopmostStoredOwner) {
   EXPECT_EQ(
       lookup.getAccessibilityOwner(layer->firstFreeId()), rts::INVALID_USET);
   EXPECT_EQ(lookup.getOwner(startingId() + 1), rts::INVALID_USET);
+}
+
+TEST_F(DatabaseImplTest, FailedOwnerSetCommitLeavesCacheUnchanged) {
+  commitThreeFacts();
+  database_->addOwnership({{bytes("a.cpp"), {}}, {bytes("b.cpp"), {}}});
+  auto stored = database_->getOwnership();
+  const auto nextId = stored->nextSetId();
+  rts::Uset disjunction(rts::SetU32::from({0, 1}), rts::Or, 0);
+
+  auto storeDisjunction = [&](rts::Id factId) {
+    rts::Usets sets(nextId);
+    const auto owner = sets.anyOf({0, 1});
+    rts::ComputedOwnership ownership(std::move(sets), {{factId, owner}});
+    database_->storeOwnership(rts::OwnershipKind::Visibility, ownership);
+  };
+
+  auto& container = static_cast<impl::ContainerImpl&>(database_->container());
+  container.db = std::make_unique<FailFirstWriteDB>(std::move(container.db));
+
+  EXPECT_THROW(storeDisjunction(startingId()), std::runtime_error);
+  EXPECT_EQ(stored->nextSetId(), nextId);
+  EXPECT_EQ(stored->lookupSet(&disjunction), rts::INVALID_USET);
+  EXPECT_FALSE(stored->getUset(nextId).hasValue());
+  EXPECT_EQ(database_->getOwner(startingId()), rts::INVALID_USET);
+
+  const auto otherFactId = startingId() + 1;
+  ASSERT_NO_THROW(storeDisjunction(otherFactId));
+  EXPECT_EQ(stored->nextSetId(), nextId + 1);
+  EXPECT_EQ(stored->lookupSet(&disjunction), nextId);
+  EXPECT_TRUE(stored->getUset(nextId).hasValue());
+  EXPECT_EQ(database_->getOwner(otherFactId), nextId);
 }
 
 // ============================================================
