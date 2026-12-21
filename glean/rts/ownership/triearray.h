@@ -202,7 +202,7 @@ class TrieArray {
 
     // If there's no data in the tree, just return an empty result instead of
     // allocating an array of nullptr.
-    if (maxkey_ <= minkey_) {
+    if (maxkey_ < minkey_) {
       return {};
     }
 

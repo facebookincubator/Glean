@@ -9,6 +9,7 @@
 #include "glean/rts/ownership.h"
 #include "glean/rts/inventory.h"
 #include "glean/rts/lookup.h"
+#include "glean/rts/ownership/accessibility.h"
 #include "glean/rts/ownership/setu32.h"
 #include "glean/rts/ownership/triearray.h"
 #include "glean/rts/ownership/uset.h"
@@ -326,49 +327,38 @@ collectUsets(uint32_t firstUsetId, TrieArray<Uset>& utrie) {
   return usets;
 }
 
-/** What the reference walk keeps for one ownership relation.
- *
- *  `facts` holds the owners of the facts in this DB, indexed from its starting
- *  ID, and `sparse` the owners of facts in its base DB(s). Their pointers carry
- *  references baked in by the trie rather than taken with use(), so replacing
- *  an owner drops the old one (see OWNERSHIP.md).
- */
+/// Tracks the owners and pending merges for one kind during propagation.
 struct OwnershipKindWalk {
-  OwnershipKindWalk(
-      OwnershipKind kind,
-      Usets& usets,
-      std::vector<Uset*> facts,
-      folly::F14FastMap<uint64_t, Uset*> sparse)
-      : kind(kind),
-        usets(usets),
-        facts(std::move(facts)),
-        sparse(std::move(sparse)),
-        merge(usets) {}
+  explicit OwnershipKindWalk(OwnershipExpressionStore& store)
+      : store(store), merge(store.expressions) {}
 
-  /** Resolve a fact ID to its current ownership Uset*. Local facts
-   *  (id >= min_id) live in the dense `facts` vector; base-DB facts
-   *  (id < min_id) are tracked sparsely in an F14 map. */
-  Uset*& owner(Id id, Id min_id) {
-    if (id < min_id) {
-      return sparse[id.toWord()];
-    } else {
-      const auto index = id.toWord() - min_id.toWord();
-      assert(index < facts.size());
-      return facts[index];
+  /** Whether no fact, in this DB or its base, has a set to propagate. */
+  bool empty() const {
+    return store.factOwners.dense.empty() && store.factOwners.sparse.empty();
+  }
+
+  Uset*& owner(Id id) {
+    auto& owners = store.factOwners;
+    if (id < owners.startingId) {
+      return owners.sparse[id.toWord()];
     }
+    const auto index = id - owners.startingId;
+    assert(index < owners.dense.size());
+    return owners.dense[index];
   }
 
   /** Whether the fact has an ownership set or queued sets. Unlike owner(),
    *  this never adds an entry to `sparse`. */
-  bool reaches(Id id, Id min_id) {
-    if (id >= min_id) {
-      const auto index = id.toWord() - min_id.toWord();
-      assert(index < facts.size());
-      if (facts[index]) {
+  bool reaches(Id id) {
+    const auto& owners = store.factOwners;
+    if (id >= owners.startingId) {
+      const auto index = id - owners.startingId;
+      assert(index < owners.dense.size());
+      if (owners.dense[index]) {
         return true;
       }
-    } else if (const auto entry = sparse.find(id.toWord());
-               entry != sparse.end() && entry->second) {
+    } else if (const auto entry = owners.sparse.find(id.toWord());
+               entry != owners.sparse.end() && entry->second) {
       return true;
     }
     return merge.contains(id);
@@ -381,21 +371,23 @@ struct OwnershipKindWalk {
    *  If the fact is in a base DB, then we record its owner as (set || X)
    *  where X is the existing owner of the fact. We only propagate `set`,
    *  not `X`, to the facts it refers to. */
-  Uset* settle(Id id, Id min_id, Lookup* base_lookup) {
-    auto set = owner(id, min_id);
+  Uset* settle(Id id, Lookup* base_lookup) {
+    auto& usets = store.expressions;
+    auto& ownerSlot = owner(id);
+    auto set = ownerSlot;
     auto merged = merge.addUsetAndMerge(id, set);
-    owner(id, min_id) = merged;
+    ownerSlot = merged;
     if (set) {
       usets.drop(set);
     }
     usets.promote(merged);
 
-    if (id < min_id) {
-      auto base_owner = getOwner(*base_lookup, kind, id);
-      if (base_owner != INVALID_USET) {
-        auto mergedWithBase = usets.merge(SetU32::from({base_owner}), merged);
+    if (id < store.factOwners.startingId) {
+      const auto baseOwner = getOwner(*base_lookup, store.kind(), id);
+      if (baseOwner != INVALID_USET) {
+        auto* mergedWithBase = usets.merge(SetU32::from({baseOwner}), merged);
         usets.promote(mergedWithBase);
-        owner(id, min_id) = mergedWithBase;
+        ownerSlot = mergedWithBase;
       }
     }
     ++owned_facts;
@@ -407,11 +399,10 @@ struct OwnershipKindWalk {
   void propagate(
       Uset* set,
       const std::vector<Id>& refs,
-      Id min_id,
       std::priority_queue<Id>& order) {
     for (const auto ref : refs) {
       const bool newlyQueued = merge.addUset(ref, set);
-      if (newlyQueued && ref < min_id) {
+      if (newlyQueued && ref < store.factOwners.startingId) {
         order.push(ref);
       }
 
@@ -421,10 +412,10 @@ struct OwnershipKindWalk {
       if (merge.bytes() > compact_threshold) {
         auto factIds = merge.factIds();
         for (const auto factId : factIds) {
-          auto& me = owner(factId, min_id);
+          auto& me = owner(factId);
           auto result = merge.addUsetAndMerge(factId, me);
           if (me) {
-            usets.drop(me);
+            store.expressions.drop(me);
           }
           me = result;
         }
@@ -434,16 +425,18 @@ struct OwnershipKindWalk {
 
   void dump(size_t visited_facts, size_t base_facts) const {
     const auto& mergeStats = merge.statistics();
+    const auto name = ownershipKindName(store.kind());
     VLOG(1) << fmt::format(
         "{}: UsetsMergeCache: {} hits, {} misses, hit rate: {:.2f}%",
-        ownershipKindName(kind),
+        name,
         mergeStats.hits,
         mergeStats.misses,
         mergeStats.hitRate());
+    const auto& usets = store.expressions;
     auto ustats = usets.statistics();
     VLOG(1) << fmt::format(
         "{}: {} of {} facts ({} visited in base DBs), {} usets, {} promoted, {} bytes, {} adds, {} dups",
-        ownershipKindName(kind),
+        name,
         owned_facts,
         visited_facts,
         base_facts,
@@ -454,16 +447,13 @@ struct OwnershipKindWalk {
         ustats.dups);
   }
 
-  const OwnershipKind kind;
-  Usets& usets;
-  std::vector<Uset*> facts;
-  folly::F14FastMap<uint64_t, Uset*> sparse;
+  OwnershipExpressionStore& store;
   UsetsMerge merge;
   size_t owned_facts = 0;
 };
 
 /** Propagate ownership sets transitively through fact references, for
- *  every relation in `walks`.
+ *  every kind in `kinds`, in a single walk over the facts.
  *
  *  Facts can only reference facts with lower IDs. We iterate in reverse
  *  (highest ID first), so by the time we visit a fact, every higher-ID
@@ -471,8 +461,8 @@ struct OwnershipKindWalk {
  *  The final set for a fact is the union of its own initial set (from the
  *  trie) with the sets propagated from all its transitive referrers.
  *
- *  Each fact's clause is traversed once, when any relation has a set or a
- *  queued contribution for it. Every such relation then merges, promotes and
+ *  Each fact's clause is traversed once, when any kind has a set or a
+ *  queued contribution for it. Every such kind then merges, promotes and
  *  propagates its own sets.
  *
  *  Merges are deferred via UsetsMerge: for each referenced fact we queue
@@ -480,15 +470,15 @@ struct OwnershipKindWalk {
  *  when the reverse iterator reaches the fact.  If the pending queue
  *  exceeds 1 GB, an early flush merges everything queued so far.
  *
- *  For stacked DBs, base-DB facts (id < min_id) with claimed or queued sets
+ *  For stacked DBs, base-DB facts with claimed or queued sets
  *  are processed next, highest ID first, and their final set is OR'd with
  *  the base DB's existing owner to form (set || base_owner).
  *
  *  On completion, every fact whose set was materialised has been
- *  promoted (assigned a persistent UsetId in its relation's `usets`).
+ *  promoted (assigned a persistent UsetId in its kind's `usets`).
  */
 FOLLY_NOINLINE void completeOwnership(
-    const std::vector<OwnershipKindWalk*>& walks,
+    const std::vector<OwnershipKindWalk*>& kinds,
     const Inventory& inventory,
     Lookup& lookup,
     Lookup* base_lookup) {
@@ -496,8 +486,8 @@ FOLLY_NOINLINE void completeOwnership(
   size_t base_facts = 0;
   size_t owned_facts = 0;
   const auto dump = [&] {
-    for (const auto* walk : walks) {
-      walk->dump(local_facts + base_facts, base_facts);
+    for (const auto* kind : kinds) {
+      kind->dump(local_facts + base_facts, base_facts);
     }
   };
 
@@ -507,13 +497,11 @@ FOLLY_NOINLINE void completeOwnership(
   const auto tracker = syscall([&refs](Id id, Pid) { refs.push_back(id); });
 
   if (std::all_of(
-          walks.begin(), walks.end(), [](const OwnershipKindWalk* walk) {
-            return walk->facts.empty();
+          kinds.begin(), kinds.end(), [](const OwnershipKindWalk* kind) {
+            return kind->empty();
           })) {
     return;
   }
-
-  const auto min_id = lookup.startingId();
 
   // Base-DB facts for Phase 2. processFact pushes each base fact it starts
   // queuing sets for.
@@ -523,11 +511,11 @@ FOLLY_NOINLINE void completeOwnership(
   std::vector<OwnershipKindWalk*> reaching;
   std::vector<Uset*> propagated;
 
-  auto processFact = [&, min_id](Fact::Ref fact) {
+  auto processFact = [&](Fact::Ref fact) {
     reaching.clear();
-    for (auto* walk : walks) {
-      if (walk->reaches(fact.id, min_id)) {
-        reaching.push_back(walk);
+    for (auto* kind : kinds) {
+      if (kind->reaches(fact.id)) {
+        reaching.push_back(kind);
       }
     }
     // A fact that no kind reaches doesn't have an ownership set - we
@@ -537,8 +525,8 @@ FOLLY_NOINLINE void completeOwnership(
     }
 
     propagated.clear();
-    for (auto* walk : reaching) {
-      propagated.push_back(walk->settle(fact.id, min_id, base_lookup));
+    for (auto* kind : reaching) {
+      propagated.push_back(kind->settle(fact.id, base_lookup));
     }
 
     // Walk the fact's clause to find all referenced fact IDs, populating
@@ -548,7 +536,7 @@ FOLLY_NOINLINE void completeOwnership(
     predicate->traverse(tracker, fact.clause);
 
     for (size_t i = 0; i < reaching.size(); ++i) {
-      reaching[i]->propagate(propagated[i], refs, min_id, order);
+      reaching[i]->propagate(propagated[i], refs, order);
     }
 
     // TODO: We can drop the current's fact ownership info here - could
@@ -597,17 +585,12 @@ FOLLY_NOINLINE void completeOwnership(
     auto pageOf = [](Id id) -> uint64_t {
       return (id.toWord() / pageSize) * pageSize;
     };
-    Id start = lookup.startingId();
-    Id last = lookup.firstFreeId() - 1;
-    uint64_t first = pageOf(start);
-    for (uint64_t page = pageOf(last);; page -= pageSize) {
+    const auto start = lookup.startingId();
+    for (auto end = lookup.firstFreeId(); end > start;) {
+      const auto page = Id::fromWord(pageOf(end - 1));
       VLOG(1) << fmt::format("fetching page: {}", page);
-      queue.blockingWrite(fetchPage(
-          (page == first) ? start : Id::fromWord(page),
-          Id::fromWord(page + pageSize)));
-      if (page == first) {
-        break;
-      }
+      queue.blockingWrite(fetchPage(std::max(start, page), end));
+      end = page;
     }
     queue.blockingWrite(folly::none);
   });
@@ -629,8 +612,8 @@ FOLLY_NOINLINE void completeOwnership(
   // Process base facts with ownership in any kind's `sparse` map or
   // deferred in its UsetsMerge in descending ID order, following their
   // references deeper into the base. Duplicates are skipped via `prev`.
-  for (const auto* walk : walks) {
-    for (const auto& [id, uset] : walk->sparse) {
+  for (const auto* kind : kinds) {
+    for (const auto& [id, uset] : kind->store.factOwners.sparse) {
       order.push(Id::fromWord(id));
     }
   }
@@ -638,7 +621,7 @@ FOLLY_NOINLINE void completeOwnership(
     error(
         "ownership of fact {} below the first fact {} of a DB with no base",
         order.top().toWord(),
-        min_id.toWord());
+        lookup.startingId().toWord());
   }
   Id prev = Id::invalid();
   for (; !order.empty(); order.pop()) {
@@ -656,16 +639,17 @@ FOLLY_NOINLINE void completeOwnership(
   }
 
   dump();
-  for (auto* walk : walks) {
-    walk->merge.clear();
+  for (auto* kind : kinds) {
+    kind->merge.clear();
   }
 }
 
 /** Encode each fact's owner as intervals of fact IDs: the owners of base-DB
- *  facts first, then those of the facts in this DB, from `min_id` up to
+ *  facts first, then those of the facts in this DB, from `startingId` up to
  *  `max_id`. INVALID_USET marks facts without an owner. */
-std::vector<std::pair<Id, UsetId>>
-ownerIntervals(const OwnershipKindWalk& walk, Id min_id, Id max_id) {
+std::vector<std::pair<Id, UsetId>> ownerIntervals(
+    const FactOwnership& owners,
+    Id max_id) {
   std::vector<std::pair<Id, UsetId>> factOwners;
 
   // Collect fact ownership for facts in the base DB(s). This data is sparse,
@@ -676,7 +660,7 @@ ownerIntervals(const OwnershipKindWalk& walk, Id min_id, Id max_id) {
   //
   // TODO: use a more suitable representation for the sparse ownership
   std::vector<std::pair<uint64_t, Uset*>> order;
-  for (auto& pr : walk.sparse) {
+  for (const auto& pr : owners.sparse) {
     order.emplace_back(pr);
   }
   std::sort(order.begin(), order.end());
@@ -700,13 +684,13 @@ ownerIntervals(const OwnershipKindWalk& walk, Id min_id, Id max_id) {
     prev = fact_id;
   }
   // fill the gap between the sparse and dense mappings with INVALID_USET
-  if (prev + 1 < min_id) {
+  if (prev + 1 < owners.startingId) {
     factOwners.emplace_back(prev + 1, INVALID_USET);
     current = INVALID_USET;
   }
 
-  Id id = min_id;
-  for (auto* set : walk.facts) {
+  Id id = owners.startingId;
+  for (auto* set : owners.dense) {
     auto usetid = set ? set->id : INVALID_USET;
     if (usetid != current) {
       factOwners.emplace_back(id, usetid);
@@ -721,6 +705,7 @@ ownerIntervals(const OwnershipKindWalk& walk, Id min_id, Id max_id) {
   }
   return factOwners;
 }
+
 } // namespace
 
 /* Note [stacked incremental DBs]
@@ -779,28 +764,26 @@ std::unique_ptr<ComputedOwnership> computeOwnership(
 
   auto utrie = fillOwnership(iter, firstUsetId);
   t.log("fillOwnership");
-  auto usets = collectUsets(firstUsetId, *utrie);
+  VisibilityOwnershipExpressions visibilityExpressions{
+      collectUsets(firstUsetId, *utrie), min_id};
   t.log("collectUsets");
   // TODO: Should `completeOwnership` work with the trie rather than a
   // flat vector?
 
   auto flattened = utrie->flatten(min_id.toWord(), max_id.toWord());
+  visibilityExpressions.factOwners.dense = std::move(flattened.dense);
+  visibilityExpressions.factOwners.sparse = std::move(flattened.sparse);
 
   // The trie is no longer required, so free it
   utrie.reset();
 
-  OwnershipKindWalk visibility(
-      OwnershipKind::Visibility,
-      usets,
-      std::move(flattened.dense),
-      std::move(flattened.sparse));
+  OwnershipKindWalk visibility(visibilityExpressions);
   completeOwnership({&visibility}, inventory, lookup, base_lookup);
   t.log("completeOwnership");
 
-  auto factOwners = ownerIntervals(visibility, min_id, max_id);
-
   return std::make_unique<ComputedOwnership>(
-      std::move(usets), std::move(factOwners));
+      std::move(visibilityExpressions.expressions),
+      ownerIntervals(visibilityExpressions.factOwners, max_id));
 }
 
 } // namespace rts

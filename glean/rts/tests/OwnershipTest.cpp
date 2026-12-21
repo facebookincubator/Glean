@@ -839,6 +839,52 @@ TEST(OwnershipTest, ComputeOwnershipPropagatesOwnersTransitively) {
   EXPECT_EQ(SetU32::to(topOwner->exp.set), (std::set<uint32_t>{2}));
 }
 
+TEST(OwnershipTest, ASingleClaimedFactKeepsItsOwner) {
+  FactSet facts(Id::lowest());
+  unsigned char key[] = "fact";
+  const auto fact = facts.define(
+      Pid::lowest(), Fact::Clause::fromKey(folly::ByteRange(key, 4)));
+  Inventory inventory({predicateWithReference(Pid::lowest(), folly::none)});
+  TestOwnershipUnitIterator units({{0, {{fact, fact}}}});
+
+  const auto ownership = computeOwnership(inventory, facts, nullptr, &units);
+
+  const auto* owner = ownership->sets_.lookupById(ownerAt(*ownership, fact));
+  ASSERT_NE(owner, nullptr);
+  EXPECT_EQ(SetU32::to(owner->exp.set), (std::set<uint32_t>{0}));
+}
+
+TEST(OwnershipTest, ALayerWithoutFactsPropagatesItsClaimsIntoItsBase) {
+  // The base ends just below a page boundary, where the layer starts.
+  constexpr uint64_t kPageBoundary = 1024 * 1024;
+  FactSet base(Id::fromWord(kPageBoundary - 3));
+  unsigned char leafData[] = "leaf";
+  unsigned char middleData[] = "middle";
+  unsigned char topData[] = "top";
+  const auto leaf = base.define(
+      Pid::lowest(), Fact::Clause::fromKey(folly::ByteRange(leafData, 4)));
+  const auto middle = base.define(
+      Pid::lowest() + 1,
+      Fact::Clause::fromKey(folly::ByteRange(middleData, 6)));
+  const auto top = base.define(
+      Pid::lowest() + 2, Fact::Clause::fromKey(folly::ByteRange(topData, 3)));
+  Inventory inventory({
+      predicateWithReference(Pid::lowest(), folly::none),
+      predicateWithReference(Pid::lowest() + 1, {{leaf, Pid::lowest()}}),
+      predicateWithReference(Pid::lowest() + 2, {{middle, Pid::lowest() + 1}}),
+  });
+  FactSet layer(base.firstFreeId());
+  TestOwnershipUnitIterator units({{0, {{top, top}}}});
+
+  const auto ownership = computeOwnership(inventory, layer, &base, &units);
+
+  for (const auto fact : {leaf, middle, top}) {
+    const auto* owner = ownership->sets_.lookupById(ownerAt(*ownership, fact));
+    ASSERT_NE(owner, nullptr);
+    EXPECT_EQ(SetU32::to(owner->exp.set), (std::set<uint32_t>{0}));
+  }
+}
+
 TEST(OwnershipTest, StoredUsetsKeepsTheIdsItIsGiven) {
   StoredUsets stored;
 
