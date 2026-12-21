@@ -45,6 +45,8 @@ enum class AdminId : uint32_t {
   ORPHAN_FACTS,
   /** Next unused accessibility unit/set ID; unset if none is stored. */
   NEXT_ACCESSIBILITY_ID,
+  /** First accessibility unit ID of this DB; unset if none is stored. */
+  FIRST_ACCESSIBILITY_UNIT_ID,
 };
 
 template <typename T>
@@ -75,6 +77,7 @@ inline constexpr const char* admin_names[] = {
     "NEXT_UNIT_ID",
     "ORPHAN_FACTS",
     "NEXT_ACCESSIBILITY_ID",
+    "FIRST_ACCESSIBILITY_UNIT_ID",
 };
 
 /// Reads the value of an admin key, or none if it isn't set. Fails if the
@@ -235,7 +238,7 @@ struct OwnershipKindStorage {
   /// counts them.
   std::optional<AdminId> orphanFactsKey;
   /// The kind's first unit ID.
-  const UnitId& firstUnit;
+  UnitId firstUnit{};
   /// The admin key that persists `nextId`.
   AdminId nextIdKey{};
   /// The next unused ID of the kind's units and sets.
@@ -287,13 +290,11 @@ struct DatabaseCommon : Database {
    *  both units AND promoted sets. Persisted as AdminId::NEXT_UNIT_ID. */
   rts::UsetId next_uset_id;
 
-  /// Next unused accessibility unit/set ID. Zero means no stored accessibility.
-  /// A stored table contains a public unit, so this is positive even when
-  /// that unit's ID is zero.
+  /// Next unused accessibility unit/set ID, when accessibility is stored.
   rts::UsetId next_accessibility_id{};
 
-  /// The first accessibility unit, `public`, when accessibility is stored.
-  rts::UnitId first_accessibility_unit{};
+  /// The first accessibility unit ID, set when accessibility is stored.
+  folly::Optional<rts::UnitId> first_accessibility_unit;
 
   /** Per-unit batch count: ownership_unit_counters[i] is the number
    *  of ownership batches that reference unit (first_unit_id + i).
@@ -526,11 +527,6 @@ struct DatabaseCommon : Database {
   /// sizes and the number of owner entries are the storage engine's
   /// estimates.
   OwnershipStats getOwnershipStats(const OwnershipKindStorage<C>& storage);
-
- protected:
-  /// The ID of the first accessibility unit, `public`, or zero when the DB
-  /// stores no accessibility ownership.
-  rts::UnitId readFirstAccessibilityUnit();
 };
 
 template <typename C>
@@ -613,7 +609,7 @@ OwnershipKindStorage<C> DatabaseCommon<C>::accessibilityStorage() {
       .owners = C::Family::accessibilityOwners,
       .ownerPages = nullptr,
       .orphanFactsKey = std::nullopt,
-      .firstUnit = first_accessibility_unit,
+      .firstUnit = first_accessibility_unit.value_or(0),
       .nextIdKey = AdminId::NEXT_ACCESSIBILITY_ID,
       .nextId = next_accessibility_id,
       .writableSets = accessibility_usets_,
@@ -631,19 +627,6 @@ OwnershipKindStorage<C> DatabaseCommon<C>::ownershipStorage(
       return accessibilityStorage();
   }
   folly::assume_unreachable();
-}
-
-template <typename C>
-rts::UnitId DatabaseCommon<C>::readFirstAccessibilityUnit() {
-  if (next_accessibility_id == 0) {
-    return 0;
-  }
-  const auto unit =
-      readUnitId(C::Family::accessibilityUnits, binary::stringRange("public"));
-  if (!unit) {
-    rts::error("stored accessibility ownership has no public unit");
-  }
-  return *unit;
 }
 
 template <typename C>
@@ -1219,7 +1202,7 @@ void DatabaseCommon<C>::storeAccessibilityUnits(
     UnitId firstUnit,
     const std::vector<std::string>& units) {
   container_.requireOpen();
-  if (next_accessibility_id != 0) {
+  if (first_accessibility_unit) {
     return;
   }
   auto writer = container_.write();
@@ -1229,6 +1212,10 @@ void DatabaseCommon<C>::storeAccessibilityUnits(
     writer.put(
         C::Family::accessibilityUnits, binary::byteRange(name), bytesOf(unit));
   }
+  writer.put(
+      C::Family::admin,
+      bytesOf(AdminId::FIRST_ACCESSIBILITY_UNIT_ID),
+      bytesOf(firstUnit));
   writer.put(
       C::Family::admin,
       bytesOf(AdminId::NEXT_ACCESSIBILITY_ID),
@@ -1245,7 +1232,7 @@ void DatabaseCommon<C>::storeAccessibilityUnits(
 
 template <typename C>
 UsetId DatabaseCommon<C>::getAccessibilityOwner(Id id) {
-  if (next_accessibility_id == 0 || !id || id >= this->firstFreeId()) {
+  if (!first_accessibility_unit || !id || id >= this->firstFreeId()) {
     return INVALID_USET;
   }
   return readFactOwner(C::Family::accessibilityOwners, id);
@@ -1731,7 +1718,7 @@ std::unique_ptr<rts::Ownership> DatabaseCommon<C>::getOwnership() {
 template <typename C>
 std::unique_ptr<Ownership> DatabaseCommon<C>::getAccessibilityOwnership() {
   container_.requireOpen();
-  if (next_accessibility_id == 0) {
+  if (!first_accessibility_unit) {
     return nullptr;
   }
   return std::make_unique<StoredOwnership<C>>(this, accessibilityStorage());

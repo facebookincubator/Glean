@@ -96,7 +96,8 @@ DatabaseImpl::DatabaseImpl(
 
   next_accessibility_id = initAdminValue(
       container_, AdminId::NEXT_ACCESSIBILITY_ID, rts::UsetId{0}, false, [] {});
-  first_accessibility_unit = readFirstAccessibilityUnit();
+  first_accessibility_unit = readAdminValue<rts::UnitId>(
+      container_, AdminId::FIRST_ACCESSIBILITY_UNIT_ID);
 
   db_version = initAdminValue(
       container_,
@@ -121,7 +122,7 @@ DatabaseImpl::DatabaseImpl(
     // We only need the stored sets for writable DBs, and it takes time and
     // memory to load them so omit this for ReadOnly DBs.
     usets_ = loadOwnershipSets(visibilityStorage());
-    if (next_accessibility_id != 0) {
+    if (first_accessibility_unit) {
       accessibility_usets_ = loadOwnershipSets(accessibilityStorage());
     }
   }

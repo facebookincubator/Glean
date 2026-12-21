@@ -394,19 +394,6 @@ TEST_F(DatabaseImplTest, GetUnitsByPrefixRejectsMissizedStoredUnitId) {
   EXPECT_THROW(database_->getUnitsByPrefix(bytes("long")), std::runtime_error);
 }
 
-TEST_F(DatabaseImplTest, OpenRejectsMissizedPublicAccessibilityUnit) {
-  storeAccessibilityOwners(*database_, 100, {{startingId(), 100}});
-  auto& container = static_cast<impl::ContainerImpl&>(database_->container());
-  auto writer = container.write();
-  writer.put(impl::Family::accessibilityUnits, bytes("public"), bytes("ab"));
-  writer.commit();
-  database_.reset();
-
-  EXPECT_THROW(
-      openDatabase(db::Mode::ReadOnly, startingId(), kVersion),
-      std::runtime_error);
-}
-
 // Units far from zero give the stored Elias-Fano set many lower bits. The
 // 38-byte value is then large enough that RocksDB's memtable copy is an
 // exactly-sized std::string allocation, so ASan sees reads past it.
@@ -663,7 +650,7 @@ TEST_F(DatabaseImplTest, DerivedAccessibilityOwnersHaveTheirOwnLog) {
         .owners = impl::Family::accessibilityOwners,
         .ownerPages = nullptr,
         .orphanFactsKey = std::nullopt,
-        .firstUnit = database.first_accessibility_unit,
+        .firstUnit = *database.first_accessibility_unit,
         .nextIdKey = db::AdminId::NEXT_ACCESSIBILITY_ID,
         .nextId = database.next_accessibility_id,
         .writableSets = database.accessibility_usets_,
@@ -745,6 +732,39 @@ TEST_F(DatabaseImplTest, AccessibilityPublicUnitZeroSurvivesReopen) {
   EXPECT_EQ(
       database_->getAccessibilityOwner(database_->firstFreeId()),
       rts::INVALID_USET);
+}
+
+// The accessibility units are the database's ACL groups: there is no public
+// unit.
+TEST_F(DatabaseImplTest, AccessibilityNeedsNoPublicUnit) {
+  commitThreeFacts();
+  constexpr rts::UnitId alpha = 100;
+  database_->storeAccessibilityUnits(alpha, {"acl:alpha"});
+  rts::ComputedOwnership ownership(
+      rts::Usets(alpha + 1), {{startingId(), alpha}});
+  database_->storeOwnership(rts::OwnershipKind::Accessibility, ownership);
+
+  database_.reset();
+  database_ = openDatabase(db::Mode::ReadOnly, startingId(), kVersion);
+  const auto stored = database_->getAccessibilityOwnership();
+  ASSERT_NE(stored, nullptr);
+  EXPECT_EQ(stored->getUnitId(bytes("acl:alpha")), alpha);
+  EXPECT_EQ(stored->getStats().num_units, 1);
+  EXPECT_EQ(database_->getAccessibilityOwner(startingId()), alpha);
+}
+
+// A database without ACL groups has no units. Without a base, its IDs start at
+// zero, and with no owned facts they end there too.
+TEST_F(DatabaseImplTest, AccessibilityWithoutUnitsIsStored) {
+  commitThreeFacts();
+  database_->storeAccessibilityUnits(0, {});
+
+  database_.reset();
+  database_ = openDatabase(db::Mode::ReadOnly, startingId(), kVersion);
+  const auto stored = database_->getAccessibilityOwnership();
+  ASSERT_NE(stored, nullptr);
+  EXPECT_EQ(stored->nextSetId(), 0);
+  EXPECT_EQ(stored->getStats().num_units, 0);
 }
 
 TEST_F(DatabaseImplTest, AccessibilityRejectsPersistedIdsWiderThanUsetId) {

@@ -153,14 +153,12 @@ struct Database : rts::Lookup {
       rts::OwnershipKind kind,
       rts::ComputedOwnership& ownership) = 0;
 
-  /// Store the database's accessibility units, with consecutive IDs from
-  /// `firstUnit`. The units start with `public`, which opening a database
-  /// looks up; the others are the names of its ACL groups. A stacked
-  /// database's units start at the base stack's next accessibility ID, so
-  /// that the IDs of different layers never overlap; other databases' units
-  /// start at zero. Accessibility expressions are numbered after the units.
-  /// Does nothing if the units are already stored, so that an interrupted
-  /// completion can be repeated.
+  /// Store the database's accessibility units: the names of its ACL groups,
+  /// with consecutive IDs from `firstUnit`. A stacked database's units start
+  /// at the base stack's next accessibility ID, so that the IDs of different
+  /// layers never overlap; other databases' units start at zero. Accessibility
+  /// expressions are numbered after the units. Does nothing if the units are
+  /// already stored, so that an interrupted completion can be repeated.
   virtual void storeAccessibilityUnits(
       rts::UnitId firstUnit,
       const std::vector<std::string>& units) = 0;
