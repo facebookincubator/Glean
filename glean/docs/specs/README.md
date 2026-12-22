@@ -28,9 +28,8 @@ of the work's stack. Submitting it gives the spec authority; teammates review
 it before it lands, and the last commit marks it implemented. The implementation
 reviewer also reviews the accompanying spec.
 
-To try spec-first work: `agent-market plugin install adopt-sdd`. Having the
-plugin is your opt-in for every project, and uninstalling it is the opt-out.
-Design and registry: `fbcode/claude-templates/components/plugins/adopt-sdd/README.md`. Support: oncall
+To opt in for every project, add the AgentCloud `/spec` skill; removing it
+is the opt-out. Design and registry: `fbcode/sdd/adopt-sdd/README.md`. Support: oncall
 `sdd_initiative`.
 
 The frontmatter above was written by `fbcode/sdd/adopt-sdd/bin/enroll.sh` together with
