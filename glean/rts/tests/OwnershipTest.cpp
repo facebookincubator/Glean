@@ -13,6 +13,7 @@
 #include "glean/rts/lookup.h"
 #include "glean/rts/ownership.h"
 #include "glean/rts/ownership/accessibility.h"
+#include "glean/rts/ownership/derived.h"
 #include "glean/rts/ownership/slice.h"
 #include "glean/rts/ownership/uset.h"
 
@@ -481,6 +482,21 @@ std::vector<bool> readers(
   }
   return result;
 }
+
+/// The facts of `base`, which have the given visibility owners.
+struct VisibilityOwnedFacts final : Section {
+  VisibilityOwnedFacts(Lookup& base, std::map<Id, UsetId> owners)
+      : Section(&base, base.startingId(), base.firstFreeId()),
+        owners_(std::move(owners)) {}
+
+  UsetId getOwner(Id id) override {
+    const auto owner = owners_.find(id);
+    return owner == owners_.end() ? INVALID_USET : owner->second;
+  }
+
+ private:
+  std::map<Id, UsetId> owners_;
+};
 
 /// The facts of `base`, which have the given accessibility owners.
 struct AccessibilityOwnedFacts final : Section {
@@ -958,6 +974,71 @@ TEST(OwnershipTest, ComputeOwnershipPropagatesOwnersTransitively) {
   EXPECT_EQ(SetU32::to(leafOwner->exp.set), (std::set<uint32_t>{0, 1, 2}));
   EXPECT_EQ(SetU32::to(middleOwner->exp.set), (std::set<uint32_t>{1, 2}));
   EXPECT_EQ(SetU32::to(topOwner->exp.set), (std::set<uint32_t>{2}));
+}
+
+TEST(OwnershipTest, DerivedFactsAreOwnedByTheAndOfTheirInputsOwners) {
+  ReferenceGraph graph;
+  const auto alphaFact = graph.fact();
+  const auto bravoFact = graph.fact();
+  const auto unowned = graph.fact();
+  constexpr UsetId alpha = 10;
+  constexpr UsetId bravo = 11;
+  VisibilityOwnedFacts facts(
+      graph.facts, {{alphaFact, alpha}, {bravoFact, bravo}});
+  TestOwnership ownership(20, {}, {});
+  const auto batch = graph.facts.firstFreeId();
+  DefineOwnership define(&ownership, batch);
+  const std::vector<Id> derived = {batch, batch + 1, batch + 2};
+  const std::vector<Id> both = {alphaFact, bravoFact, unowned};
+  const std::vector<Id> one = {alphaFact, unowned};
+  const std::vector<Id> none = {unowned};
+
+  define.derivedFrom(
+      Pid::lowest(),
+      folly::range(derived).subpiece(0, 1),
+      folly::range(both),
+      facts);
+  define.derivedFrom(
+      Pid::lowest(),
+      folly::range(derived).subpiece(1, 1),
+      folly::range(one),
+      facts);
+  define.derivedFrom(
+      Pid::lowest(),
+      folly::range(derived).subpiece(2, 1),
+      folly::range(none),
+      facts);
+
+  const auto& recorded = define.defines_.at(Pid::lowest());
+  EXPECT_EQ(recorded.new_ids_, (std::vector<Id>{derived[0], derived[1]}));
+  ASSERT_EQ(recorded.new_owners_.size(), 2);
+  const auto* conjunction = define.sets().lookupById(recorded.new_owners_[0]);
+  ASSERT_NE(conjunction, nullptr);
+  EXPECT_EQ(conjunction->exp.op, And);
+  EXPECT_EQ(
+      SetU32::to(conjunction->exp.set), std::set<uint32_t>({alpha, bravo}));
+  EXPECT_EQ(recorded.new_owners_[1], alpha);
+}
+
+TEST(OwnershipTest, FactsDerivedTogetherShareOneOwner) {
+  ReferenceGraph graph;
+  const auto alphaFact = graph.fact();
+  const auto bravoFact = graph.fact();
+  VisibilityOwnedFacts facts(graph.facts, {{alphaFact, 10}, {bravoFact, 11}});
+  TestOwnership ownership(20, {}, {});
+  const auto batch = graph.facts.firstFreeId();
+  DefineOwnership define(&ownership, batch);
+  const std::vector<Id> derived = {batch, batch + 1};
+  const std::vector<Id> inputs = {alphaFact, bravoFact};
+
+  define.derivedFrom(
+      Pid::lowest(), folly::range(derived), folly::range(inputs), facts);
+
+  const auto& recorded = define.defines_.at(Pid::lowest());
+  EXPECT_EQ(recorded.new_ids_, derived);
+  ASSERT_EQ(recorded.new_owners_.size(), 2);
+  EXPECT_EQ(recorded.new_owners_[0], recorded.new_owners_[1]);
+  EXPECT_EQ(define.sets().statistics().promoted, 1);
 }
 
 TEST(OwnershipTest, NeitherKindSkipsOwnershipComputation) {

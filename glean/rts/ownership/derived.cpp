@@ -19,9 +19,19 @@ namespace rts {
 
 void DefineOwnership::derivedFrom(
     Pid pid,
-    Id id,
-    const std::set<UsetId>& deps) {
-  if (deps.size() == 0) {
+    folly::Range<const Id*> ids,
+    folly::Range<const Id*> inputs,
+    Lookup& facts) {
+  std::set<UsetId> deps;
+  for (const auto input : inputs) {
+    const auto owner = facts.getOwner(input);
+    if (owner == INVALID_USET) {
+      VLOG(1) << "fact " << input.toWord() << " has no owner";
+    } else {
+      deps.insert(owner);
+    }
+  }
+  if (ids.empty() || deps.empty()) {
     return;
   }
 
@@ -38,12 +48,14 @@ void DefineOwnership::derivedFrom(
             << usetid << ", size = " << deps.size();
   }
 
-  if (id >= first_id_) {
-    pred.new_ids_.push_back(id);
-    pred.new_owners_.push_back(usetid);
-  } else {
-    pred.ids_.push_back(id);
-    pred.owners_.push_back(usetid);
+  for (const auto id : ids) {
+    if (id >= first_id_) {
+      pred.new_ids_.push_back(id);
+      pred.new_owners_.push_back(usetid);
+    } else {
+      pred.ids_.push_back(id);
+      pred.owners_.push_back(usetid);
+    }
   }
 }
 
@@ -227,23 +239,8 @@ void addDerived(
     Pid pid,
     DerivedDependencyIterator* it) {
   while (auto v = it->get()) {
-    auto& facts = v->first;
-    auto& deps = v->second;
-    std::set<UsetId> owners;
-    for (auto dep : deps) {
-      auto owner = lookup->getOwner(dep);
-      if (owner == INVALID_USET) {
-        VLOG(1) << "fact " << dep.toWord() << " has no owner";
-      } else {
-        owners.insert(owner);
-      }
-    }
-
-    if (owners.size() > 0) {
-      for (auto id : facts) {
-        define->derivedFrom(pid, id, owners);
-      }
-    }
+    define->derivedFrom(
+        pid, folly::range(v->first), folly::range(v->second), *lookup);
   }
 }
 

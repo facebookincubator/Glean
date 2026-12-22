@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <folly/Range.h>
 #include <map>
 
 #include "glean/rts/ownership.h"
@@ -25,8 +26,15 @@ struct DefineOwnership {
         defines_(),
         usets_(ownership->nextSetId()) {}
 
-  // record that a fact was derived from some other facts
-  void derivedFrom(Pid pid, Id id, const std::set<UsetId>& deps);
+  /// Record that the facts `ids` of predicate `pid` were derived from the
+  /// facts `inputs`. Their owner is the AND of the inputs' owners, read from
+  /// `facts`. Inputs without an owner are left out, and if no input has an
+  /// owner nothing is recorded.
+  void derivedFrom(
+      Pid pid,
+      folly::Range<const Id*> ids,
+      folly::Range<const Id*> inputs,
+      Lookup& facts);
 
   // Apply a substitution to the Ids
   void subst(const Substitution& subst);

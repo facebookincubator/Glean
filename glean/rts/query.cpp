@@ -387,22 +387,15 @@ Id QueryExecutor::newDerivedFact(
   // know its ownership set, which is determined by the facts it was
   // derived from.
   if (ownership) {
-    std::set<UsetId> owners;
-
     // The Ids can only be facts that we already have computed owners for.
+    std::vector<Id> inputs;
     for (const auto& iter : iters) {
       if (iter.id != Id::invalid()) {
-        auto owner = facts.getOwner(iter.id);
-        if (owner == INVALID_USET) {
-          VLOG(1) << "fact " << iter.id.toWord() << " has no owner";
-        } else {
-          owners.insert(owner);
-        }
+        inputs.push_back(iter.id);
       }
     }
-    if (owners.size() > 0) {
-      ownership->derivedFrom(type, id, owners);
-    }
+    ownership->derivedFrom(
+        type, folly::range(&id, &id + 1), folly::range(inputs), facts);
   }
 
   return id;
