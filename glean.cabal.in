@@ -199,10 +199,10 @@ common deps
         ghc-prim >=0.5.2.0 && <0.11,
         parsec ^>=3.1.13.0,
         haxl >= 2.1.2.0 && < 2.6,
-        hinotify ^>= 0.4.1
+        fsnotify >= 0.3.0.1 && < 0.5
 
 common hsc2hs-cpp
-    hsc2hs-options: --cc=g++ --lflag=-lstdc++ --cflag=-D__HSC2HS__=1 --cflag=-std=c++20
+    hsc2hs-options: --cc=c++ --lflag=-lstdc++ --cflag=-D__HSC2HS__=1 --cflag=-std=c++20
 
 common thrift-server
     if flag(fbthrift)
@@ -419,8 +419,9 @@ library rts
         glean/rts/thrift.h
         glean/rts/timer.h
         glean/rts/validate.h
-    -- __atomic_is_lock_free missing with clang
-    extra-libraries: atomic
+    if os(linux)
+        -- __atomic_is_lock_free missing with clang
+        extra-libraries: atomic
     pkgconfig-depends: libunwind, libglog, icu-uc, gflags, libxxhash
 
 library storage
@@ -2268,6 +2269,16 @@ test-suite catalog
         glean:if-internal-hs,
         QuickCheck,
         quickcheck-io,
+        glean:util
+
+test-suite configprovider
+    import: test
+    type: exitcode-stdio-1.0
+    main-is: ConfigProviderTest.hs
+    ghc-options: -main-is ConfigProviderTest
+    hs-source-dirs: glean/util/tests
+    build-depends:
+        glean:stubs,
         glean:util
 
 test-suite lifecycle
