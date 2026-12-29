@@ -367,6 +367,8 @@ mod tests {
     #[cfg(feature = "facebook")]
     use proto_rust::scip::Occurrence as ScipOccurrence;
     #[cfg(feature = "facebook")]
+    use proto_rust::scip::Relationship;
+    #[cfg(feature = "facebook")]
     use proto_rust::scip::SingleLineRange;
     #[cfg(feature = "facebook")]
     use proto_rust::scip::SymbolInformation as ScipSymbolInformation;
@@ -383,6 +385,8 @@ mod tests {
     use super::proto::scip::MultiLineRange;
     #[cfg(not(feature = "facebook"))]
     use super::proto::scip::Occurrence as ScipOccurrence;
+    #[cfg(not(feature = "facebook"))]
+    use super::proto::scip::Relationship;
     #[cfg(not(feature = "facebook"))]
     use super::proto::scip::SingleLineRange;
     #[cfg(not(feature = "facebook"))]
@@ -1925,6 +1929,98 @@ mod tests {
         occ.symbol_roles = 1; // Definition
         doc.occurrences.push(occ);
         doc
+    }
+
+    fn implementation(symbol: &str, target: &str) -> ScipSymbolInformation {
+        let mut info = ScipSymbolInformation::new();
+        info.symbol = symbol.into();
+        info.relationships.push(Relationship {
+            symbol: target.into(),
+            is_implementation: true,
+            ..Default::default()
+        });
+        info
+    }
+
+    // Compare resolved names and ownership, not the order-dependent fact IDs.
+    fn implementation_edges(index: Index) -> Vec<(String, String, String)> {
+        let mut input = NamedTempFile::new().expect("input");
+        let output = NamedTempFile::new().expect("output");
+        write_scip_index_full(&mut input, index);
+        let mut args = build_args(input.path().into(), output.path().into());
+        args.ownership = true;
+        build_json(args).expect("convert");
+        let batches: Vec<serde_json::Value> =
+            serde_json::from_reader(File::open(output.path()).expect("open facts"))
+                .expect("parse facts");
+        let mut names = HashMap::new();
+        let mut edges = Vec::new();
+        for batch in &batches {
+            for fact in batch["facts"].as_array().expect("facts") {
+                let key = &fact["key"];
+                match batch["predicate"].as_str() {
+                    Some("scip.Symbol.1") => {
+                        names.insert(
+                            fact["id"].as_u64().expect("id"),
+                            key.as_str().expect("symbol"),
+                        );
+                    }
+                    Some("scip.IsImplementation.1") => edges.push((
+                        names[&key["symbol"].as_u64().expect("source")].to_owned(),
+                        names[&key["implemented"].as_u64().expect("target")].to_owned(),
+                        batch["unit"].as_str().expect("unit").to_owned(),
+                    )),
+                    _ => {}
+                }
+            }
+        }
+        edges.sort();
+        edges
+    }
+
+    #[test]
+    fn implementation_edges_are_independent_of_document_order() {
+        let source = "scip-test pkg . . Child#";
+        let target = "scip-test pkg . . Parent#";
+        let mut child = make_valid_doc("child", source);
+        let mut parent = make_valid_doc("parent", target);
+        child.language.clear();
+        parent.language.clear();
+        child.symbols.push(implementation(source, target));
+        child
+            .symbols
+            .push(implementation(source, "scip-test pkg . . Missing#"));
+        for documents in [vec![child.clone(), parent.clone()], vec![parent, child]] {
+            let mut index = Index::new();
+            index.documents = documents;
+            assert_eq!(
+                implementation_edges(index),
+                vec![(source.into(), target.into(), "child".into())]
+            );
+        }
+    }
+
+    #[test]
+    fn implementation_edges_resolve_late_sources_and_external_symbols() {
+        let child = "scip-test pkg . . Child#";
+        let parent = "scip-test pkg . . Parent#";
+        let root = "scip-test pkg . . Root#";
+        let mut index = Index::new();
+        let mut doc = Document::new();
+        doc.relative_path = "metadata".into();
+        doc.symbols.push(implementation(child, parent));
+        index.documents = vec![doc, make_valid_doc("definition", child)];
+        index.external_symbols.push(implementation(parent, root));
+        let mut external = ScipSymbolInformation::new();
+        external.symbol = root.into();
+        index.external_symbols.push(external);
+        assert_eq!(
+            implementation_edges(index),
+            vec![
+                (child.into(), parent.into(), "metadata".into()),
+                (parent.into(), root.into(), "none".into()),
+            ]
+        );
     }
 
     /// Helper to create a corrupted SCIP document whose occurrence has an

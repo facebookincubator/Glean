@@ -73,7 +73,14 @@ impl fmt::Display for ScipId {
     }
 }
 
+struct PendingImplementation {
+    symbol: Box<str>,
+    implemented: Box<str>,
+    unit: Option<Box<str>>,
+}
+
 pub struct Env {
+    pending_implementations: Vec<PendingImplementation>,
     unique: u64,
     fact_id: HashMap<StringPredicate, HashMap<Box<str>, ScipId>>,
     out: GleanJSONOutput,
@@ -375,6 +382,7 @@ fn trim_ascii(bytes: &[u8]) -> &[u8] {
 impl Env {
     pub fn new(ownership: bool, symbol_parts: bool, excluded_paths: ExcludedPaths) -> Self {
         let mut env = Self {
+            pending_implementations: Vec::new(),
             unique: 1,
             fact_id: HashMap::new(),
             out: GleanJSONOutput::default(),
@@ -392,7 +400,20 @@ impl Env {
         self.ownership.then_some(NO_DOCUMENT_UNIT)
     }
 
-    pub fn output(self) -> GleanJSONOutput {
+    pub fn output(mut self) -> GleanJSONOutput {
+        // Neither endpoint has to precede the relationship in SCIP. Wait until
+        // all documents and external symbols are known, without inventing facts
+        // for symbols that never appeared.
+        if let Some(symbols) = self.fact_id.get(&StringPredicate::Symbol) {
+            for edge in self.pending_implementations {
+                if let (Some(&symbol), Some(&implemented)) =
+                    (symbols.get(&edge.symbol), symbols.get(&edge.implemented))
+                {
+                    self.out.set_unit(edge.unit.as_deref());
+                    self.out.is_implementation(symbol, implemented);
+                }
+            }
+        }
         self.out
     }
 
@@ -666,7 +687,7 @@ impl Env {
         }
 
         for info in doc.symbols {
-            self.decode_scip_info(&filepath, info)?;
+            self.decode_scip_info(Some(&filepath), info)?;
         }
 
         Ok(())
@@ -776,11 +797,13 @@ impl Env {
 
         // Reuse decode_scip_info for metadata (docs, display name, relationships).
         // External symbols are always global, so filepath is not used for lookup.
-        self.decode_scip_info("", info)
+        self.decode_scip_info(None, info)
     }
 
-    fn decode_scip_info(&mut self, filepath: &str, info: SymbolInformation) -> Result<()> {
-        let sym_id = self.get_symbol_id(&info.symbol, filepath);
+    fn decode_scip_info(&mut self, document: Option<&str>, info: SymbolInformation) -> Result<()> {
+        let filepath = document.unwrap_or_default();
+        let symbol = qualify_scip_symbol(&info.symbol, filepath);
+        let sym_id = self.get_def_fact_id(StringPredicate::Symbol, &symbol);
 
         for document in info.documentation {
             let doc_id = self.next_id();
@@ -808,15 +831,25 @@ impl Env {
                     self.out.enclosing_symbol(sym_id, enclosing_symbol_id);
                 }
             }
-            info.relationships.iter().for_each(|rel| {
-                if rel.is_implementation {
-                    let implemented_symbol = &rel.symbol;
-                    let implemented_symbol_id = self.get_symbol_id(implemented_symbol, filepath);
-                    if let Some(implemented_symbol_id) = implemented_symbol_id {
-                        self.out.is_implementation(sym_id, implemented_symbol_id);
-                    }
-                }
-            });
+        }
+
+        for rel in info.relationships {
+            if !rel.is_implementation {
+                continue;
+            }
+            let implemented = qualify_scip_symbol(&rel.symbol, filepath);
+            let target_id = self.get_def_fact_id(StringPredicate::Symbol, &implemented);
+            if let (Some(source), Some(target)) = (sym_id, target_id) {
+                self.out.is_implementation(source, target);
+            } else {
+                self.pending_implementations.push(PendingImplementation {
+                    symbol: symbol.clone(),
+                    implemented,
+                    unit: self
+                        .ownership
+                        .then(|| document.unwrap_or(NO_DOCUMENT_UNIT).into()),
+                });
+            }
         }
 
         Ok(())
