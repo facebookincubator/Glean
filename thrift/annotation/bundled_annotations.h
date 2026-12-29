@@ -15,9 +15,16 @@
  */
 
 #include <map>
+#include <span>
 #include <string>
+#include <string_view>
+#include <utility>
 
 namespace apache::thrift::detail {
+
+// Borrow the sorted, NUL-terminated literals emitted by the bundle generator.
+std::span<const std::pair<std::string_view, std::string_view>>
+bundled_annotation_files_view();
 
 const std::map<std::string, std::string>& bundled_annotation_files();
 
