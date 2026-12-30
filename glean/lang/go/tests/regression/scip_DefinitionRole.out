@@ -1,1 +1,137 @@
-[ "@generated" ]
+[
+  "@generated",
+  {
+    "key": {
+      "defn": {
+        "key": {
+          "symbol": { "key": "lib1/lib1_test.go/local 0" },
+          "location": {
+            "key": {
+              "file": { "key": "lib1/lib1_test.go" },
+              "range": {
+                "lineBegin": 7,
+                "columnBegin": 15,
+                "lineEnd": 7,
+                "columnEnd": 15
+              }
+            }
+          }
+        }
+      },
+      "role": 4
+    }
+  },
+  {
+    "key": {
+      "defn": {
+        "key": {
+          "symbol": { "key": "lib2/lib2_test.go/local 0" },
+          "location": {
+            "key": {
+              "file": { "key": "lib2/lib2_test.go" },
+              "range": {
+                "lineBegin": 7,
+                "columnBegin": 15,
+                "lineEnd": 7,
+                "columnEnd": 15
+              }
+            }
+          }
+        }
+      },
+      "role": 4
+    }
+  },
+  {
+    "key": {
+      "defn": {
+        "key": {
+          "symbol": {
+            "key": "scip-go gomod . glean `glean/lang/go/tests/regression/lib1`/"
+          },
+          "location": {
+            "key": {
+              "file": { "key": "lib1/lib1_test.go" },
+              "range": {
+                "lineBegin": 1,
+                "columnBegin": 9,
+                "lineEnd": 1,
+                "columnEnd": 12
+              }
+            }
+          }
+        }
+      },
+      "role": 4
+    }
+  },
+  {
+    "key": {
+      "defn": {
+        "key": {
+          "symbol": {
+            "key": "scip-go gomod . glean `glean/lang/go/tests/regression/lib1`/TestFoo1()."
+          },
+          "location": {
+            "key": {
+              "file": { "key": "lib1/lib1_test.go" },
+              "range": {
+                "lineBegin": 7,
+                "columnBegin": 6,
+                "lineEnd": 7,
+                "columnEnd": 13
+              }
+            }
+          }
+        }
+      },
+      "role": 4
+    }
+  },
+  {
+    "key": {
+      "defn": {
+        "key": {
+          "symbol": {
+            "key": "scip-go gomod . glean `glean/lang/go/tests/regression/lib2`/"
+          },
+          "location": {
+            "key": {
+              "file": { "key": "lib2/lib2_test.go" },
+              "range": {
+                "lineBegin": 1,
+                "columnBegin": 9,
+                "lineEnd": 1,
+                "columnEnd": 12
+              }
+            }
+          }
+        }
+      },
+      "role": 4
+    }
+  },
+  {
+    "key": {
+      "defn": {
+        "key": {
+          "symbol": {
+            "key": "scip-go gomod . glean `glean/lang/go/tests/regression/lib2`/TestFoo2()."
+          },
+          "location": {
+            "key": {
+              "file": { "key": "lib2/lib2_test.go" },
+              "range": {
+                "lineBegin": 7,
+                "columnBegin": 6,
+                "lineEnd": 7,
+                "columnEnd": 13
+              }
+            }
+          }
+        }
+      },
+      "role": 4
+    }
+  }
+]
