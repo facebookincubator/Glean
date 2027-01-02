@@ -27,7 +27,6 @@ There is currently full support for:
 * [Hack](https://glean.software/docs/indexer/hack)
 * [Haskell](https://glean.software/docs/indexer/haskell)
 * [JavaScript/Flow](https://glean.software/docs/indexer/flow)
-* [Python](https://glean.software/docs/indexer/python)
 
 We also support the [SCIP](https://github.com/sourcegraph/scip) or [LSIF](https://lsif.dev) code indexing formats, for:
 
